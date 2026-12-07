@@ -12,14 +12,14 @@ const config: Config = {
   // Set the production url of your site here
   url: 'https://ilcb.github.io',
   // Set the /<baseUrl>/ pathname under which your site is served
-  // For GitHub pages deployment, it is often '/<projectName>/'
-  baseUrl: '/',
+  // GitHub Pages 项目站点地址为 https://ilcb.github.io/DocHub/
+  baseUrl: '/DocHub/',
 
   // GitHub pages deployment config.
   // If you aren't using GitHub pages, you don't need these.
   organizationName: 'ilcb', // Usually your GitHub org/user name.
-  projectName: 'ilcb.github.io', // 仓库名
-  deploymentBranch: 'main', // 部署分支
+  projectName: 'DocHub', // 仓库名
+  deploymentBranch: 'gh-pages', // 部署分支
   trailingSlash: false, // 明确关闭结尾斜杠
 
   onBrokenLinks: 'throw',
