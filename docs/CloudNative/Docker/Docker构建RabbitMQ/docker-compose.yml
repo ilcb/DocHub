@@ -8,8 +8,8 @@
 #   docker compose up -d
 #   docker compose ps
 #   docker compose logs -f rabbitmq
-#   docker compose down          # 停止并移除容器（命名卷数据保留）
-#   docker compose down -v       # 连数据卷一起清空
+#   docker compose down          # 停止并移除容器（bind mount 数据保留）
+#   docker compose down -v       # 仅清理残留命名卷；bind mount 数据不受影响
 # ============================================================
 
 services:
@@ -27,16 +27,12 @@ services:
       - "${RABBITMQ_AMQP_PORT}:5672"    # 应用访问端口
       - "${RABBITMQ_MGMT_PORT}:15672"   # 控制台 Web 端口
     volumes:
-      - ${RABBITMQ_DATA_DIR:-rabbitmq-data}:/var/lib/rabbitmq
-      - ${RABBITMQ_CONF_DIR:-rabbitmq-conf}:/etc/rabbitmq
-      - ${RABBITMQ_LOG_DIR:-rabbitmq-log}:/var/log/rabbitmq
+      # 数据、消息、Erlang Cookie 都在 /var/lib/rabbitmq，集群/重启都依赖它
+      - ${RABBITMQ_HOME:?set RABBITMQ_HOME}/data:/var/lib/rabbitmq
+      # 如需自定义 rabbitmq.conf，单独挂文件，不要把空的 /etc/rabbitmq 整目录挂进来
+      # - ./conf/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 10s
       timeout: 5s
       retries: 10
-
-volumes:
-  rabbitmq-data:
-  rabbitmq-conf:
-  rabbitmq-log:

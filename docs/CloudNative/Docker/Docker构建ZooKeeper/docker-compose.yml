@@ -1,12 +1,17 @@
 # ============================================================
 # ZooKeeper —— docker-compose 部署版本（独立按需启动）
 #
+# 官方镜像约定：
+#   数据快照  /data      (dataDir)
+#   事务日志  /datalog   (dataLogDir)
+#   配置      /conf      (zoo.cfg；为空时入口脚本自动生成默认配置)
+#
 # 常用命令（在本目录 Docker构建ZooKeeper/ 下执行）：
 #   docker compose up -d
 #   docker compose ps
 #   docker compose logs -f zookeeper
-#   docker compose down          # 停止并移除容器（命名卷数据保留）
-#   docker compose down -v       # 连数据卷一起清空
+#   docker compose down          # 停止并移除容器（bind mount 数据保留）
+#   docker compose down -v       # 仅清理残留命名卷；bind mount 数据不受影响
 # ============================================================
 
 services:
@@ -14,19 +19,16 @@ services:
     image: ${ZOOKEEPER_IMAGE}
     container_name: ${ZOOKEEPER_CONTAINER_NAME}
     restart: unless-stopped
+    environment:
+      TZ: ${TZ}
     ports:
       - "${ZOOKEEPER_PORT}:2181"
     volumes:
-      - ${ZOOKEEPER_DATA_DIR:-zk-data}:/data
-      - ${ZOOKEEPER_CONF_DIR:-zk-conf}:/conf
-      - ${ZOOKEEPER_LOG_DIR:-zk-datalog}:/datalog
+      - ${ZOOKEEPER_HOME:?set ZOOKEEPER_HOME}/data:/data
+      - ${ZOOKEEPER_HOME:?set ZOOKEEPER_HOME}/conf:/conf
+      - ${ZOOKEEPER_HOME:?set ZOOKEEPER_HOME}/datalog:/datalog
     healthcheck:
-      test: ["CMD-SHELL", "echo ruok | nc 127.0.0.1 2181 | grep imok"]
+      test: ["CMD-SHELL", "zkServer.sh status >/dev/null 2>&1 || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 10
-
-volumes:
-  zk-data:
-  zk-conf:
-  zk-datalog:

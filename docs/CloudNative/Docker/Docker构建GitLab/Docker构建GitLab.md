@@ -11,21 +11,21 @@ categories: ["Docker"]
 
 ## Docker 构建 GitLab（docker-compose 部署版本）
 
-GitLab 是一个开源的一体化 DevOps 平台，提供代码托管、Code Review、CI/CD（GitLab CI）、Wiki、Issue 跟踪、容器镜像仓库等能力，广泛用作企业内部的代码托管与研发协作平台。
+`GitLab` 是一个开源的一体化 DevOps 平台，提供代码托管、Code Review、CI/CD（`GitLab CI`）、Wiki、Issue 跟踪、容器镜像仓库等能力，广泛用作企业内部的代码托管与研发协作平台。
 
-本文按 docker-compose 方式部署 GitLab CE 单节点，镜像、端口、访问地址、目录等全部集中在 `.env` 中管理。
+本文按 `docker-compose` 方式部署 `GitLab CE` 单节点，镜像、端口、访问地址、目录等全部集中在 `.env` 中管理。
 
-> 若是从 Linux 包安装（Omnibus）的 GitLab 迁移到 Docker 部署，`.env` 中 `GITLAB_IMAGE` 的版本必须与源服务器一致，先完成备份恢复（见第 8 节），再考虑升级。
+> 若是从 `Linux` 包安装（`Omnibus`）的 `GitLab` 迁移到 `Docker` 部署，`.env` 中 `GITLAB_IMAGE` 的版本必须与源服务器一致，先完成备份恢复（见第 8 节），再考虑升级。
 
 ## 1. 宿主目录
 
 | 宿主目录 | 用途 |
 |---------|------|
-| `/data/runtime/docker/gitlab/config` | 配置文件（gitlab.rb、gitlab-secrets.json 等） |
-| `/data/runtime/docker/gitlab/logs` | 日志 |
-| `/data/runtime/docker/gitlab/data` | 仓库数据、数据库、备份文件 |
+| `/data/runtime/docker/gitlab/config`（`GITLAB_HOME/config`） | 配置文件（`gitlab.rb`、`gitlab-secrets.json` 等） |
+| `/data/runtime/docker/gitlab/logs`（`GITLAB_HOME/logs`） | 日志 |
+| `/data/runtime/docker/gitlab/data`（`GITLAB_HOME/data`） | 仓库数据、数据库、备份文件 |
 
-> 若将 `.env` 中对应目录变量留空，则回退使用 Docker 命名卷 `gitlab-config` / `gitlab-logs` / `gitlab-data`，无需创建宿主目录。
+> `.env` 只需配置 `GITLAB_HOME`，compose 自动派生并挂载其下的 `config` / `logs` / `data`。`GITLAB_HOME` 为必填（compose 使用 `:?` 校验），避免变量为空时拼出 `/data` 这类危险路径。
 
 ## 2. 创建宿主目录并设置权限
 
@@ -62,10 +62,8 @@ GITLAB_PUMA_WORKERS=2
 GITLAB_SIDEKIQ_CONCURRENCY=5
 GITLAB_PROMETHEUS_ENABLE=false
 
-# ===== 宿主机数据目录（统一约定 /data/runtime/docker/<服务>）；留空则回退到命名卷 =====
-GITLAB_CONFIG_DIR=/data/runtime/docker/gitlab/config
-GITLAB_LOGS_DIR=/data/runtime/docker/gitlab/logs
-GITLAB_DATA_DIR=/data/runtime/docker/gitlab/data
+# ===== 宿主机服务根目录（compose 自动派生 config/logs/data）=====
+GITLAB_HOME=/data/runtime/docker/gitlab
 TZ=Asia/Shanghai
 ```
 
@@ -79,10 +77,10 @@ TZ=Asia/Shanghai
 | `GITLAB_EXTERNAL_URL` | 对外访问地址，决定生成的访问协议与端口 | `http://gitlab.example.com` |
 | `GITLAB_HTTP_PORT` / `GITLAB_HTTPS_PORT` | Web 端口（映射到容器 80/443） | `80` / `443` |
 | `GITLAB_SSH_PORT` | SSH 克隆端口（映射到容器 22），避免与宿主机 22 冲突 | `2222` |
-| `GITLAB_PUMA_WORKERS` | Puma Web 进程数 | `2` |
-| `GITLAB_SIDEKIQ_CONCURRENCY` | Sidekiq 后台任务并发数 | `5` |
-| `GITLAB_PROMETHEUS_ENABLE` | 是否启用内置 Prometheus 监控（已外置监控时可关闭） | `false` |
-| `GITLAB_CONFIG_DIR` / `GITLAB_LOGS_DIR` / `GITLAB_DATA_DIR` | 配置 / 日志 / 数据目录，留空回退命名卷 | `/data/runtime/docker/gitlab/...` |
+| `GITLAB_PUMA_WORKERS` | `Puma` Web 进程数 | `2` |
+| `GITLAB_SIDEKIQ_CONCURRENCY` | `Sidekiq` 后台任务并发数 | `5` |
+| `GITLAB_PROMETHEUS_ENABLE` | 是否启用内置 `Prometheus` 监控（已外置监控时可关闭） | `false` |
+| `GITLAB_HOME` | 服务根目录，compose 自动挂载 `config` / `logs` / `data` | `/data/runtime/docker/gitlab` |
 | `TZ` | 时区 | `Asia/Shanghai` |
 
 ## 5. docker-compose.yml
@@ -109,9 +107,9 @@ services:
       - "${GITLAB_HTTPS_PORT}:443"
       - "${GITLAB_SSH_PORT}:22"
     volumes:
-      - ${GITLAB_CONFIG_DIR:-gitlab-config}:/etc/gitlab
-      - ${GITLAB_LOGS_DIR:-gitlab-logs}:/var/log/gitlab
-      - ${GITLAB_DATA_DIR:-gitlab-data}:/var/opt/gitlab
+      - ${GITLAB_HOME:?set GITLAB_HOME}/config:/etc/gitlab
+      - ${GITLAB_HOME:?set GITLAB_HOME}/logs:/var/log/gitlab
+      - ${GITLAB_HOME:?set GITLAB_HOME}/data:/var/opt/gitlab
     shm_size: '256m'
     # 增加资源限制，防止GitLab耗尽宿主机资源
     deploy:
@@ -120,10 +118,6 @@ services:
           cpus: '2'
           memory: 4G
 
-volumes:
-  gitlab-config:
-  gitlab-logs:
-  gitlab-data:
 ```
 
 ## 6. 启动
@@ -133,11 +127,11 @@ cd Docker构建GitLab
 docker compose up -d
 docker compose ps
 docker compose logs -f gitlab
-docker compose down        # 停止并移除容器（命名卷数据保留）
-docker compose down -v     # 连数据卷一起清空
+docker compose down        # 停止并移除容器（bind mount 数据保留）
+docker compose down -v     # 仅清理残留命名卷；bind mount 数据不受影响
 ```
 
-GitLab 首次启动需初始化数据库并执行 reconfigure，一般需要 3~5 分钟，待 `docker compose logs -f gitlab` 中出现 `gitlab Reconfigured!` 后即可访问。
+`GitLab` 首次启动需初始化数据库并执行 `reconfigure`，一般需要 3~5 分钟，待 `docker compose logs -f gitlab` 中出现 `gitlab Reconfigured!` 后即可访问。
 
 ## 7. 访问
 
@@ -153,13 +147,13 @@ GitLab 首次启动需初始化数据库并执行 reconfigure，一般需要 3~5
 docker compose exec gitlab gitlab-backup create
 ```
 
-备份文件生成在容器内 `/var/opt/gitlab/backups/`，即宿主机 `GITLAB_DATA_DIR` 目录下，文件名形如 `1728547800_2025_04_22_17.4.1_gitlab_backup.tar`。
+备份文件生成在容器内 `/var/opt/gitlab/backups/`，即宿主机 `${GITLAB_HOME}/data` 目录下，文件名形如 `1728547800_2025_04_22_17.4.1_gitlab_backup.tar`。
 
-注意：配置文件不在备份包内，`GITLAB_CONFIG_DIR` 下的 `gitlab.rb` 与 `gitlab-secrets.json` 需单独备份（`gitlab-secrets.json` 丢失将导致 CI 变量等加密数据无法解密）。
+注意：配置文件不在备份包内，`${GITLAB_HOME}/config` 下的 `gitlab.rb` 与 `gitlab-secrets.json` 需单独备份（`gitlab-secrets.json` 丢失将导致 CI 变量等加密数据无法解密）。
 
 ### 8.2 恢复
 
-将备份文件放入 `GITLAB_DATA_DIR` 下的 `backups/` 目录后执行：
+将备份文件放入 `${GITLAB_HOME}/data/backups/` 目录后执行：
 
 ```bash
 docker compose exec gitlab gitlab-backup restore BACKUP=1728547800_2025_04_22_17.4.1
@@ -170,4 +164,4 @@ docker compose restart
 
 ### 8.3 升级
 
-修改 `.env` 中的 `GITLAB_IMAGE` 版本后执行 `docker compose up -d` 即可。GitLab 对跨版本升级有路径要求，跨大版本需按官方升级路径逐版本升级，升级前务必先完成 8.1 的备份。
+修改 `.env` 中的 `GITLAB_IMAGE` 版本后执行 `docker compose up -d` 即可。`GitLab` 对跨版本升级有路径要求，跨大版本需按官方升级路径逐版本升级，升级前务必先完成 8.1 的备份。

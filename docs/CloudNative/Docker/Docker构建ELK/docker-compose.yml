@@ -1,18 +1,29 @@
 # ============================================================
 # ELK（Elasticsearch + Kibana + Logstash）—— docker-compose 部署版本
 #
+# 目录映射遵循官方镜像约定：
+#   ES 配置     /usr/share/elasticsearch/config/elasticsearch.yml（只读）
+#   ES 数据     /usr/share/elasticsearch/data
+#   Kibana 配置 /usr/share/kibana/config/kibana.yml（只读）
+#   Logstash    /usr/share/logstash/config/*.yml、pipeline/、data/
+#
+# 说明：ES / Kibana 日志走 stdout，用 docker compose logs 查看即可；
+#       插件应打进自定义镜像，不建议 bind mount /usr/share/elasticsearch/plugins。
+#
 # 安全说明：镜像默认开启 xpack 安全（xpack.security.enabled=true）。
 #   首次启动时会按 .env 中的 ELASTIC_PASSWORD 自动设置 elastic 用户密码。
 #   其它内置用户（kibana_system / logstash_system 等）如需修改密码：
 #     docker compose exec elasticsearch elasticsearch-reset-password -u kibana_system -i
 #   （8.x 已移除 elasticsearch-setup-passwords 工具）
 #
+# 前置条件：宿主机 vm.max_map_count 必须 >= 262144，否则 ES 无法启动。
+#
 # 常用命令（在本目录 Docker构建ELK/ 下执行）：
 #   docker compose up -d
 #   docker compose ps
 #   docker compose logs -f
-#   docker compose down          # 停止并移除容器（命名卷数据保留）
-#   docker compose down -v       # 连数据卷一起清空
+#   docker compose down          # 停止并移除容器（bind mount 数据保留）
+#   docker compose down -v       # 仅清理残留命名卷；bind mount 数据不受影响
 # ============================================================
 
 services:
@@ -32,10 +43,8 @@ services:
       - "${ELASTIC_PORT}:9200"
       - "${ELASTIC_TRANSPORT_PORT}:9300"
     volumes:
-      - ${ELK_CONF_DIR}/elasticsearch.yml:/usr/share/elasticsearch/config/elasticsearch.yml
-      - ${ELASTIC_DATA_DIR:-es-data}:/usr/share/elasticsearch/data
-      - ${ELASTIC_LOGS_DIR:-es-logs}:/usr/share/elasticsearch/logs
-      - ${ELASTIC_PLUGINS_DIR:-es-plugins}:/usr/share/elasticsearch/plugins
+      - ${ELK_HOME:?set ELK_HOME}/conf/elasticsearch.yml:/usr/share/elasticsearch/config/elasticsearch.yml:ro
+      - ${ELK_HOME:?set ELK_HOME}/elasticsearch/data:/usr/share/elasticsearch/data
       - /etc/localtime:/etc/localtime:ro
     healthcheck:
       test: ["CMD-SHELL", "curl -s -u elastic:${ELASTIC_PASSWORD} http://127.0.0.1:9200/_cluster/health | grep -qE '\"(green|yellow)\"'"]
@@ -57,12 +66,11 @@ services:
     ports:
       - "${KIBANA_PORT}:5601"
     volumes:
-      - ${ELK_CONF_DIR}/kibana.yml:/usr/share/kibana/config/kibana.yml
-      - ${KIBANA_DATA_DIR:-kb-data}:/usr/share/kibana/data
-      - ${KIBANA_LOGS_DIR:-kb-logs}:/usr/share/kibana/logs
+      - ${ELK_HOME:?set ELK_HOME}/conf/kibana.yml:/usr/share/kibana/config/kibana.yml:ro
       - /etc/localtime:/etc/localtime:ro
     depends_on:
-      - elasticsearch
+      elasticsearch:
+        condition: service_healthy
     networks:
       - elk-network
 
@@ -76,23 +84,17 @@ services:
     ports:
       - "${LOGSTASH_PORT}:4560"
     volumes:
-      - ${ELK_CONF_DIR}/logstash.yml:/usr/share/logstash/config/logstash.yml
-      - ${ELK_CONF_DIR}/pipelines.yml:/usr/share/logstash/config/pipelines.yml
-      - ${ELK_CONF_DIR}/pipeline:/usr/share/logstash/pipeline
-      - ${LOGSTASH_DATA_DIR:-ls-data}:/usr/share/logstash/data
+      - ${ELK_HOME:?set ELK_HOME}/conf/logstash.yml:/usr/share/logstash/config/logstash.yml:ro
+      - ${ELK_HOME:?set ELK_HOME}/conf/pipelines.yml:/usr/share/logstash/config/pipelines.yml:ro
+      - ${ELK_HOME:?set ELK_HOME}/conf/pipeline:/usr/share/logstash/pipeline:ro
+      # 持久化队列 / uuid 等运行数据（启用 PQ 时必须挂载）
+      - ${ELK_HOME:?set ELK_HOME}/logstash/data:/usr/share/logstash/data
       - /etc/localtime:/etc/localtime:ro
     depends_on:
-      - elasticsearch
+      elasticsearch:
+        condition: service_healthy
     networks:
       - elk-network
-
-volumes:
-  es-data:
-  es-logs:
-  es-plugins:
-  kb-data:
-  kb-logs:
-  ls-data:
 
 networks:
   elk-network:

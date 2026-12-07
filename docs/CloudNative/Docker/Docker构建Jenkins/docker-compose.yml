@@ -5,8 +5,8 @@
 #   docker compose up -d
 #   docker compose ps
 #   docker compose logs -f jenkins
-#   docker compose down          # 停止并移除容器（命名卷数据保留）
-#   docker compose down -v       # 连数据卷一起清空
+#   docker compose down          # 停止并移除容器（bind mount 数据保留）
+#   docker compose down -v       # 仅清理残留命名卷；bind mount 数据不受影响
 #
 # 说明：
 #   - jenkins 默认端口 8080，首次访问在浏览器输入
@@ -18,7 +18,7 @@
 services:
   postgres:
     image: ${SONAR_POSTGRES_IMAGE}
-    container_name: sonarqube-postgres
+    container_name: ${SONAR_CONTAINER_NAME}-postgres
     restart: always
     environment:
       POSTGRES_USER: sonar
@@ -26,11 +26,11 @@ services:
       POSTGRES_DB: sonar
       TZ: ${TZ}
     volumes:
-      - ${SONAR_DB_DIR:-sonar-db}:/var/lib/postgresql/data
+      - ${SONAR_HOME:?set SONAR_HOME}/postgres:/var/lib/postgresql/data
 
   sonarqube:
     image: ${SONAR_IMAGE}
-    container_name: sonarqube
+    container_name: ${SONAR_CONTAINER_NAME}
     restart: always
     depends_on:
       - postgres
@@ -42,9 +42,9 @@ services:
     ports:
       - "${SONAR_PORT}:9000"
     volumes:
-      - ${SONAR_DATA_DIR:-sonar-data}:/opt/sonarqube/data
-      - ${SONAR_LOGS_DIR:-sonar-logs}:/opt/sonarqube/logs
-      - ${SONAR_EXTENSIONS_DIR:-sonar-extensions}:/opt/sonarqube/extensions
+      - ${SONAR_HOME:?set SONAR_HOME}/data:/opt/sonarqube/data
+      - ${SONAR_HOME:?set SONAR_HOME}/logs:/opt/sonarqube/logs
+      - ${SONAR_HOME:?set SONAR_HOME}/extensions:/opt/sonarqube/extensions
     healthcheck:
       test: ["CMD-SHELL", "curl -sf http://127.0.0.1:9000/api/system/status | grep -q '\"status\":\"UP\"'"]
       interval: 15s
@@ -53,7 +53,7 @@ services:
 
   jenkins:
     image: ${JENKINS_IMAGE}
-    container_name: jenkins
+    container_name: ${JENKINS_CONTAINER_NAME}
     restart: always
     ports:
       - "${JENKINS_PORT}:8080"
@@ -61,15 +61,9 @@ services:
     environment:
       TZ: ${TZ}
     volumes:
-      - ${JENKINS_HOME_DIR:-jenkins-home}:/var/jenkins_home
+      - ${JENKINS_HOME:?set JENKINS_HOME}/data:/var/jenkins_home
       - /etc/localtime:/etc/localtime:ro
-      # 如需在容器内构建 Docker 镜像，取消下行注释（把宿主 docker 交给 jenkins 容器）
+      # 如需在容器内构建 Docker 镜像，取消下行注释。
+      # 注意：挂载 docker.sock 等于把宿主机 root 权限交给容器，仅限可信 Jenkins；
+      # 生产更推荐用 Kaniko / BuildKit 等无特权构建方式。
       # - /var/run/docker.sock:/var/run/docker.sock
-      # - /usr/bin/docker:/usr/bin/docker
-
-volumes:
-  sonar-db:
-  sonar-data:
-  sonar-logs:
-  sonar-extensions:
-  jenkins-home:

@@ -1,17 +1,25 @@
 # ============================================================
-# OnlyOffice 文档服务器（伪集群）—— docker-compose 部署版本
-# PostgreSQL + 3 个 onlyoffice/documentserver 实例 + Nginx 负载均衡
+# OnlyOffice 文档服务器（多实例 + Nginx 负载均衡）
+# PostgreSQL + RabbitMQ + Redis + 3 个 onlyoffice/documentserver 实例 + Nginx
+#
+# 目录映射要点（官方镜像约定）：
+#   日志  /var/log/onlyoffice
+#   数据  /var/www/onlyoffice/Data（证书、字体等）
+#   缓存  /var/lib/onlyoffice
+# 每个实例使用独立目录，避免多个进程同时写同一份缓存/日志。
 #
 # 常用命令（在本目录 Docker构建OnlyOffice/ 下执行）：
 #   docker compose up -d
 #   docker compose ps
 #   docker compose logs -f
-#   docker compose down          # 停止并移除容器（命名卷数据保留）
-#   docker compose down -v       # 连数据卷一起清空
+#   docker compose down          # 停止并移除容器（bind mount 数据保留）
+#   docker compose down -v       # 仅清理残留命名卷；bind mount 数据不受影响
 #
 # 说明：
 #   - 默认使用官方镜像 onlyoffice/documentserver:7.3.3（JWT 关闭，仅限内网测试）。
-#   - 如需 WOPI 协议 / 定制 logo，按文档第 3 节重新构建镜像后，
+#   - 多实例共享同一套 PostgreSQL / RabbitMQ / Redis，这是官方推荐的横向扩展方式；
+#     各实例只保留本地日志与转换缓存。
+#   - 如需 WOPI 协议 / 定制 logo，按文档第 10 节重新构建镜像后，
 #     把 .env 中 ONLYOFFICE_IMAGE 改为自定义镜像名即可。
 # ============================================================
 
@@ -26,12 +34,21 @@ x-onlyoffice: &onlyoffice
     DB_PORT: 5432
     DB_NAME: onlyoffice
     DB_USER: onlyoffice
-    DB_PASS: onlyoffice
+    DB_PWD: onlyoffice
+    # 所有实例共享同一消息队列 / 缓存，协同编辑才能跨实例生效
+    AMQP_URI: amqp://onlyoffice:onlyoffice@rabbitmq:5672
+    REDIS_SERVER_HOST: redis
+    REDIS_SERVER_PORT: 6379
     # JWT 关闭意味着任何能访问端口的人都能调用文档服务（SSRF/转码滥用），
     # 测试环境可接受；对外服务请开启 JWT 并配置密钥
     JWT_ENABLED: "false"
   depends_on:
-    - postgres
+    postgres:
+      condition: service_healthy
+    rabbitmq:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
 
 services:
   postgres:
@@ -44,7 +61,41 @@ services:
       POSTGRES_DB: onlyoffice
       TZ: ${TZ}
     volumes:
-      - ${ONLYOFFICE_DB_DIR:-oo-postgres-data}:/var/lib/postgresql/data
+      - ${ONLYOFFICE_HOME:?set ONLYOFFICE_HOME}/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U onlyoffice -d onlyoffice"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  rabbitmq:
+    image: ${RABBITMQ_IMAGE}
+    container_name: onlyoffice-rabbitmq
+    restart: always
+    environment:
+      RABBITMQ_DEFAULT_USER: onlyoffice
+      RABBITMQ_DEFAULT_PASS: onlyoffice
+      TZ: ${TZ}
+    volumes:
+      - ${ONLYOFFICE_HOME:?set ONLYOFFICE_HOME}/rabbitmq:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: ${REDIS_IMAGE}
+    container_name: onlyoffice-redis
+    restart: always
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - ${ONLYOFFICE_HOME:?set ONLYOFFICE_HOME}/redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
 
   onlyoffice-8091:
     <<: *onlyoffice
@@ -52,12 +103,11 @@ services:
     ports:
       - "8091:80"
     volumes:
-      - ${ONLYOFFICE_DATA_DIR:-oo-data}/logs:/var/log/onlyoffice
-      - ${ONLYOFFICE_DATA_DIR:-oo-data}/data:/var/www/onlyoffice/Data
-      - ${ONLYOFFICE_DATA_DIR:-oo-data}/lib:/var/lib/onlyoffice
-      - ${ONLYOFFICE_DATA_DIR:-oo-data}/db:/var/lib/postgresql
-      - ${ONLYOFFICE_DATA_DIR:-oo-data}/cache/files:/var/lib/onlyoffice/documentserver/App_Data/cache/files
-      - /usr/share/fonts
+      - ${ONLYOFFICE_HOME:?set ONLYOFFICE_HOME}/documentserver/8091/logs:/var/log/onlyoffice
+      - ${ONLYOFFICE_HOME:?set ONLYOFFICE_HOME}/documentserver/8091/data:/var/www/onlyoffice/Data
+      - ${ONLYOFFICE_HOME:?set ONLYOFFICE_HOME}/documentserver/8091/lib:/var/lib/onlyoffice
+      # 自定义字体放到独立子目录，避免覆盖镜像自带字体
+      - ${ONLYOFFICE_HOME:?set ONLYOFFICE_HOME}/fonts:/usr/share/fonts/truetype/custom:ro
 
   onlyoffice-8092:
     <<: *onlyoffice
@@ -65,12 +115,10 @@ services:
     ports:
       - "8092:80"
     volumes:
-      - ${ONLYOFFICE_DATA_DIR:-oo-data}/logs:/var/log/onlyoffice
-      - ${ONLYOFFICE_DATA_DIR:-oo-data}/data:/var/www/onlyoffice/Data
-      - ${ONLYOFFICE_DATA_DIR:-oo-data}/lib:/var/lib/onlyoffice
-      - ${ONLYOFFICE_DATA_DIR:-oo-data}/db:/var/lib/postgresql
-      - ${ONLYOFFICE_DATA_DIR:-oo-data}/cache/files:/var/lib/onlyoffice/documentserver/App_Data/cache/files
-      - /usr/share/fonts
+      - ${ONLYOFFICE_HOME:?set ONLYOFFICE_HOME}/documentserver/8092/logs:/var/log/onlyoffice
+      - ${ONLYOFFICE_HOME:?set ONLYOFFICE_HOME}/documentserver/8092/data:/var/www/onlyoffice/Data
+      - ${ONLYOFFICE_HOME:?set ONLYOFFICE_HOME}/documentserver/8092/lib:/var/lib/onlyoffice
+      - ${ONLYOFFICE_HOME:?set ONLYOFFICE_HOME}/fonts:/usr/share/fonts/truetype/custom:ro
 
   onlyoffice-8093:
     <<: *onlyoffice
@@ -78,12 +126,10 @@ services:
     ports:
       - "8093:80"
     volumes:
-      - ${ONLYOFFICE_DATA_DIR:-oo-data}/logs:/var/log/onlyoffice
-      - ${ONLYOFFICE_DATA_DIR:-oo-data}/data:/var/www/onlyoffice/Data
-      - ${ONLYOFFICE_DATA_DIR:-oo-data}/lib:/var/lib/onlyoffice
-      - ${ONLYOFFICE_DATA_DIR:-oo-data}/db:/var/lib/postgresql
-      - ${ONLYOFFICE_DATA_DIR:-oo-data}/cache/files:/var/lib/onlyoffice/documentserver/App_Data/cache/files
-      - /usr/share/fonts
+      - ${ONLYOFFICE_HOME:?set ONLYOFFICE_HOME}/documentserver/8093/logs:/var/log/onlyoffice
+      - ${ONLYOFFICE_HOME:?set ONLYOFFICE_HOME}/documentserver/8093/data:/var/www/onlyoffice/Data
+      - ${ONLYOFFICE_HOME:?set ONLYOFFICE_HOME}/documentserver/8093/lib:/var/lib/onlyoffice
+      - ${ONLYOFFICE_HOME:?set ONLYOFFICE_HOME}/fonts:/usr/share/fonts/truetype/custom:ro
 
   nginx:
     image: ${NGINX_IMAGE}
@@ -92,12 +138,8 @@ services:
     ports:
       - "${ONLYOFFICE_LB_PORT}:80"
     volumes:
-      - ${ONLYOFFICE_CONF_DIR}/nginx/office.conf:/etc/nginx/conf.d/office.conf:ro
+      - ${ONLYOFFICE_HOME:?set ONLYOFFICE_HOME}/conf/nginx/office.conf:/etc/nginx/conf.d/office.conf:ro
     depends_on:
       - onlyoffice-8091
       - onlyoffice-8092
       - onlyoffice-8093
-
-volumes:
-  oo-postgres-data:
-  oo-data:

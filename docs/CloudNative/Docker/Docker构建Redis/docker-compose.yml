@@ -5,8 +5,8 @@
 #   docker compose up -d
 #   docker compose ps
 #   docker compose logs -f redis
-#   docker compose down          # 停止并移除容器（命名卷数据保留）
-#   docker compose down -v       # 连数据卷一起清空
+#   docker compose down          # 停止并移除容器（bind mount 数据保留）
+#   docker compose down -v       # 仅清理残留命名卷；bind mount 数据不受影响
 # ============================================================
 
 services:
@@ -15,19 +15,19 @@ services:
     container_name: ${REDIS_CONTAINER_NAME}
     restart: unless-stopped
     command: >
-      redis-server /etc/redis/redis.conf
+      redis-server /usr/local/etc/redis/redis.conf
       --port ${REDIS_PORT}
       --requirepass ${REDIS_PASSWORD}
+    environment:
+      TZ: ${TZ}
     ports:
       - "${REDIS_PORT}:${REDIS_PORT}"
     volumes:
-      - ${REDIS_DATA_DIR:-redis-data}:/data
-      - ${REDIS_CONF_DIR}/redis.conf:/etc/redis/redis.conf
+      - ${REDIS_HOME:?set REDIS_HOME}/data:/data
+      # 挂目录（官方推荐路径）；只读，避免容器内误改配置
+      - ${REDIS_HOME:?set REDIS_HOME}/conf:/usr/local/etc/redis:ro
     healthcheck:
       test: ["CMD", "redis-cli", "-p", "${REDIS_PORT}", "-a", "${REDIS_PASSWORD}", "ping"]
       interval: 10s
       timeout: 5s
       retries: 10
-
-volumes:
-  redis-data:

@@ -1,12 +1,17 @@
 # ============================================================
 # RocketMQ —— docker-compose 部署版本（NameServer + Broker + Console）
 #
+# 镜像内用户为 rocketmq（uid 3000），家目录为 /home/rocketmq：
+#   日志  /home/rocketmq/logs
+#   存储  /home/rocketmq/store
+# 不要把数据挂到 /root（非 root 进程无写权限）。
+#
 # 常用命令（在本目录 Docker构建RocketMQ/ 下执行）：
 #   docker compose up -d
 #   docker compose ps
 #   docker compose logs -f broker
-#   docker compose down          # 停止并移除容器（命名卷数据保留）
-#   docker compose down -v       # 连数据卷一起清空
+#   docker compose down          # 停止并移除容器（bind mount 数据保留）
+#   docker compose down -v       # 仅清理残留命名卷；bind mount 数据不受影响
 #
 # 注意：broker.conf 中的 brokerIP1 需改为宿主机可达 IP，否则外部客户端连不上。
 # ============================================================
@@ -24,8 +29,8 @@ services:
     ports:
       - "${ROCKETMQ_NAMESRV_PORT}:9876"
     volumes:
-      - ${ROCKETMQ_NAMESRV_LOGS_DIR:-rmq-namesrv-logs}:/home/rocketmq/logs
-      - ${ROCKETMQ_NAMESRV_STORE_DIR:-rmq-namesrv-store}:/root/store
+      # NameServer 无持久化数据，只需保留日志
+      - ${ROCKETMQ_HOME:?set ROCKETMQ_HOME}/nameserver/logs:/home/rocketmq/logs
     command: sh mqnamesrv
 
   broker:
@@ -44,9 +49,9 @@ services:
       - "${ROCKETMQ_BROKER_PORT}:10911"
       - "${ROCKETMQ_BROKER_VIP_PORT}:10909"
     volumes:
-      - ${ROCKETMQ_BROKER_LOGS_DIR:-rmq-broker-logs}:/root/logs
-      - ${ROCKETMQ_BROKER_STORE_DIR:-rmq-broker-store}:/root/store
-      - ${ROCKETMQ_CONF_DIR}/broker.conf:/home/rocketmq/broker.conf
+      - ${ROCKETMQ_HOME:?set ROCKETMQ_HOME}/broker/logs:/home/rocketmq/logs
+      - ${ROCKETMQ_HOME:?set ROCKETMQ_HOME}/broker/store:/home/rocketmq/store
+      - ${ROCKETMQ_HOME:?set ROCKETMQ_HOME}/conf/broker.conf:/home/rocketmq/broker.conf:ro
     command: sh mqbroker -c /home/rocketmq/broker.conf
 
   console:
@@ -61,9 +66,3 @@ services:
       TZ: ${TZ}
     ports:
       - "${ROCKETMQ_CONSOLE_PORT}:8080"
-
-volumes:
-  rmq-namesrv-logs:
-  rmq-namesrv-store:
-  rmq-broker-logs:
-  rmq-broker-store:

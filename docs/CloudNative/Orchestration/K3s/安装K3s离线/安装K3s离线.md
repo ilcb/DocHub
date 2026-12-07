@@ -14,22 +14,22 @@ categories: ["Orchestration"]
 > 适用场景：服务器无法访问外网（无法 `curl get.k3s.io`），但内网可相互通信。
 > 在线安装请参照 [安装 K3s](../安装K3s/安装K3s.md)；两者的**集群规划与前置准备完全相同**，本文只讲离线差异部分。
 >
-> **本文示例为「自定义数据目录 + 外部 MySQL」架构**：数据目录指定为 `/data/runtime/k3s`，K3s 的集群状态存储到外部 MySQL 8.0。若不需要外部数据库（默认嵌入式 SQLite），文中已标注差异命令，按标注替换即可。
+> **本文示例为「自定义数据目录 + 外部 `MySQL`」架构**：数据目录指定为 `/data/runtime/k3s`，`K3s` 的集群状态存储到外部 `MySQL` 8.0。若不需要外部数据库（默认嵌入式 `SQLite`），文中已标注差异命令，按标注替换即可。
 
-K3s 离线安装（官方 airgap 模式）的原理：把 **k3s 二进制**与**内置镜像包**（coredns、traefik、metrics-server 等集群组件镜像）在有网机器下载好，随安装脚本一起拷入离线服务器；安装时用 `INSTALL_K3S_SKIP_DOWNLOAD=true` 跳过联网下载，仅使用本地文件。
+`K3s` 离线安装（官方 airgap 模式）的原理：把 `k3s` 二进制与内置镜像包（`coredns`、`traefik`、`metrics-server` 等集群组件镜像）在有网机器下载好，随安装脚本一起拷入离线服务器；安装时用 `INSTALL_K3S_SKIP_DOWNLOAD=true` 跳过联网下载，仅使用本地文件。
 
-> ⚠️ 关键约束：**k3s 二进制与镜像包必须同版本**（本文均为 `v1.37.1+k3s1`），混用会导致组件镜像拉取失败。
+> ⚠️ 关键约束：**`k3s` 二进制与镜像包必须同版本**（本文均为 `v1.37.1+k3s1`），混用会导致组件镜像拉取失败。
 
 ## 1. 集群规划
 
-| 服务器 ip    | 主机名       | 角色 | 配置 |
+| 服务器 IP    | 主机名       | 角色 | 配置 |
 | ----------- | ---------- | ---- | ---- |
-| 192.168.0.110 | mysql01    | MySQL 8.0（外部数据存储） | |
-| 192.168.0.115 | k3s-master | K3s Server（control plane） | |
-| 192.168.0.120 | k3s-node01 | K3s Agent | |
-| 192.168.0.125 | k3s-node02 | K3s Agent | |
+| 192.168.0.110 | mysql01    | `MySQL` 8.0（外部数据存储） | |
+| 192.168.0.115 | k3s-master | `K3s` `Server`（`control plane`） | |
+| 192.168.0.120 | k3s-node01 | `K3s` `Agent` | |
+| 192.168.0.125 | k3s-node02 | `K3s` `Agent` | |
 
-> 前置准备（禁用 SELinux、防火墙、配置 hosts、设置主机名、时间同步）与在线安装**完全一致**，直接按 [安装 K3s](../安装K3s/安装K3s.md) 的 2.x 节在所有节点执行完毕即可。
+> 前置准备（禁用 `SELinux`、防火墙、配置 `hosts`、设置主机名、时间同步）与在线安装**完全一致**，直接按 [安装 K3s](../安装K3s/安装K3s.md) 的 2.x 节在所有节点执行完毕即可。
 
 ## 2. 安装模式与关键参数
 
@@ -37,17 +37,17 @@ K3s 离线安装（官方 airgap 模式）的原理：把 **k3s 二进制**与**
 
 | 模式 | datastore 配置 | 适用场景 |
 | ---- | -------------- | -------- |
-| 默认（嵌入式 SQLite） | 不设置任何参数 | 单 Server 简单集群，数据在本地 data-dir |
-| 外部 MySQL / MariaDB | `--datastore-endpoint`（或环境变量 `K3S_DATASTORE_ENDPOINT`） | 数据独立存储、便于备份，未来可平滑扩展多 Server |
+| 默认（嵌入式 `SQLite`） | 不设置任何参数 | 单 `Server` 简单集群，数据在本地 `data-dir` |
+| 外部 `MySQL` / `MariaDB` | `--datastore-endpoint`（或环境变量 `K3S_DATASTORE_ENDPOINT`） | 数据独立存储、便于备份，未来可平滑扩展多 `Server` |
 
-官方认证的数据库版本：**MySQL 8.0 / 8.4**、MariaDB 10.11 / 11.4。
+官方认证的数据库版本：`MySQL` 8.0 / 8.4、`MariaDB` 10.11 / 11.4。
 
 ### 2.2 自定义数据目录（--data-dir）
 
 默认数据目录为 `/var/lib/rancher/k3s`。指定 `--data-dir /data/runtime/k3s` 后，**以下路径会跟随变化**，务必注意：
 
-- 镜像包目录：`<data-dir>/agent/images/`（Server 与 Agent 都要放，且 data-dir 必须一致）
-- Server 令牌：`<data-dir>/server/node-token`
+- 镜像包目录：`<data-dir>/agent/images/`（`Server` 与 `Agent` 都要放，且 `data-dir` 必须一致）
+- `Server` 令牌：`<data-dir>/server/node-token`
 - 集群数据：`<data-dir>/server/db`、`<data-dir>/agent` 等
 
 ### 2.3 外部数据库连接串
@@ -58,11 +58,11 @@ K3s 离线安装（官方 airgap 模式）的原理：把 **k3s 二进制**与**
 mysql://username:password@tcp(hostname:3306)/database-name
 ```
 
-- 指定的数据库**不存在时 K3s 会自动创建**（数据库账号需有 CREATE 权限）
-- **推荐用环境变量 `K3S_DATASTORE_ENDPOINT` 传递**，避免密码出现在进程信息（`ps`）中
+- 指定的数据库不存在时 `K3s` 会自动创建（数据库账号需有 `CREATE` 权限）
+- 推荐用环境变量 `K3S_DATASTORE_ENDPOINT` 传递，避免密码出现在进程信息（`ps`）中
 - 密码含 `@ : /` 等特殊字符时需按 URL 编码转义（如 `@` 写 `%40`）
-- K3s 已知问题：连接串**不能设置 `tls` 参数**
-- **不支持多主数据库**（Galera 等设置了 `auto_increment_increment` / `auto_increment_offset` > 1 的集群不可用）
+- `K3s` 已知问题：连接串**不能设置 `tls` 参数**
+- 不支持多主数据库（`Galera` 等设置了 `auto_increment_increment` / `auto_increment_offset` > 1 的集群不可用）
 
 ## 3. 离线安装包准备（在有网机器上）
 
@@ -103,7 +103,7 @@ sha256sum -c sha256sum-amd64.txt --ignore-missing k3s k3s-airgap-images-amd64.ta
 
 ### 3.3 分发到所有节点
 
-三个文件（k3s、镜像包、install.sh）要拷到**每个 K3s 节点**（Server 和 Agent 都需要镜像包）：
+三个文件（`k3s`、镜像包、`install.sh`）要拷到**每个 `K3s` 节点**（`Server` 和 `Agent` 都需要镜像包）：
 
 ```bash
 for ip in 192.168.0.115 192.168.0.120 192.168.0.125; do
@@ -113,7 +113,7 @@ done
 
 ## 4. 准备 MySQL 数据库
 
-在 MySQL 服务器（192.168.0.110）上创建 K3s 使用的数据库与账号。可通过本库 [Docker 构建 MySQL](../../../Docker/Docker构建MySQL/Docker构建MySQL.md) 部署，或使用系统自带 MySQL：
+在 `MySQL` 服务器（192.168.0.110）上创建 `K3s` 使用的数据库与账号。可通过本库 [Docker 构建 MySQL](../../../Docker/Docker构建MySQL/Docker构建MySQL.md) 部署，或使用系统自带 `MySQL`：
 
 ```bash
 mysql -uroot -p
@@ -158,7 +158,7 @@ ls -lh /usr/local/bin/k3s /data/runtime/k3s/agent/images/
 
 ### 5.2 离线安装 Server（自定义数据目录 + 外部 MySQL）
 
-**方式一（推荐，以 root 执行，避免 sudo 传递环境变量的问题）：**
+**方式一（推荐，以 `root` 执行，避免 `sudo` 传递环境变量的问题）：**
 
 ```bash
 sudo -i          # 切换到 root shell（后续命令在 root 下执行）
@@ -173,7 +173,7 @@ sh install.sh \
     --disable traefik
 ```
 
-**方式二（不切换 root，用 sudo）：**
+**方式二（不切换 `root`，用 `sudo`）：**
 
 ```bash
 sudo INSTALL_K3S_SKIP_DOWNLOAD=true \
@@ -185,9 +185,9 @@ sudo INSTALL_K3S_SKIP_DOWNLOAD=true \
     --disable traefik
 ```
 
-> **不使用外部 MySQL 的默认模式**：去掉 `K3S_DATASTORE_ENDPOINT` 环境变量即可（嵌入式 SQLite）。参数 `--data-dir`、`--disable traefik` 均按需保留。
+> **不使用外部 `MySQL` 的默认模式**：去掉 `K3S_DATASTORE_ENDPOINT` 环境变量即可（嵌入式 `SQLite`）。参数 `--data-dir`、`--disable traefik` 均按需保留。
 
-安装完成后自动注册为 systemd 服务（`k3s`），并安装 `kubectl`、`crictl`、`ctr`、`k3s-killall.sh`、`k3s-uninstall.sh`。
+安装完成后自动注册为 `systemd` 服务（`k3s`），并安装 `kubectl`、`crictl`、`ctr`、`k3s-killall.sh`、`k3s-uninstall.sh`。
 
 ### 5.3 验证并获取 Agent 注册令牌
 
@@ -208,7 +208,7 @@ mysql -h192.168.0.110 -uk3s -p'<MySQL密码>' k3s -e "SHOW TABLES;" | head
 
 ### 6.1 放置二进制与镜像包（与 5.1 相同）
 
-在每个 Agent 节点执行（**data-dir 必须与 Server 一致**，否则 Agent 本地组件镜像加载不到）：
+在每个 `Agent` 节点执行（**`data-dir` 必须与 `Server` 一致**，否则 `Agent` 本地组件镜像加载不到）：
 
 ```bash
 cd /tmp/k3s-offline
@@ -220,11 +220,11 @@ sudo mkdir -p /data/runtime/k3s/agent/images/
 sudo cp k3s-airgap-images-amd64.tar.zst /data/runtime/k3s/agent/images/
 ```
 
-> Agent 节点也**必须**放入镜像包：集群组件（如 kube-proxy、flannel 等）会在 Agent 上运行，需要本地镜像。
+> `Agent` 节点也**必须**放入镜像包：集群组件（如 `kube-proxy`、`flannel` 等）会在 `Agent` 上运行，需要本地镜像。
 
 ### 6.2 离线加入集群
 
-将 `K3S_URL` 指向 Server 地址、`K3S_TOKEN` 替换为 5.3 获取的令牌值（Agent **无需**配置 datastore，通过 Server 访问数据库）：
+将 `K3S_URL` 指向 `Server` 地址、`K3S_TOKEN` 替换为 5.3 获取的令牌值（`Agent` **无需**配置 `datastore`，通过 `Server` 访问数据库）：
 
 ```bash
 # 192.168.0.120
@@ -240,11 +240,11 @@ sudo INSTALL_K3S_SKIP_DOWNLOAD=true \
     sh install.sh --data-dir /data/runtime/k3s
 ```
 
-安装完成后 Agent 注册为 systemd 服务 `k3s-agent`。
+安装完成后 `Agent` 注册为 `systemd` 服务 `k3s-agent`。
 
 ### 6.3 验证集群
 
-在 Server 节点执行：
+在 `Server` 节点执行：
 
 ```bash
 kubectl get node -o wide
@@ -256,7 +256,7 @@ kubectl get pods -A -o wide
 
 ## 7. 一键安装脚本（可选，Server 版）
 
-不想手动放置文件时，可用脚本完成「放二进制 → 放镜像包 → 离线安装（含 data-dir 与 MySQL）」：
+不想手动放置文件时，可用脚本完成「放二进制 → 放镜像包 → 离线安装（含 `data-dir` 与 `MySQL`）」：
 
 ```bash
 #!/bin/bash
@@ -291,11 +291,11 @@ kubectl get node -o wide
 echo "Agent 加入令牌：$(cat "${DATA_DIR}/server/node-token")"
 ```
 
-> 使用默认嵌入式 SQLite 时，把 `MYSQL_ENDPOINT` 行注释掉即可。
+> 使用默认嵌入式 `SQLite` 时，把 `MYSQL_ENDPOINT` 行注释掉即可。
 
 ## 8. 离线升级 K3s
 
-离线环境升级与安装同理：**替换镜像包 + 替换二进制 + 重跑安装脚本 + 重启服务**。升级时**必须带上与原安装一致的 `--data-dir`（及 datastore 环境变量，如仍用外部 MySQL）**。建议先升级 Server 节点，再逐个升级 Agent 节点。
+离线环境升级与安装同理：**替换镜像包 + 替换二进制 + 重跑安装脚本 + 重启服务**。升级时必须带上与原安装一致的 `--data-dir`（及 datastore 环境变量，如仍用外部 `MySQL`）。建议先升级 `Server` 节点，再逐个升级 `Agent` 节点。
 
 ```bash
 # ① 在有网机器下载目标版本三件套（新版本二进制、新版本镜像包、最新 install.sh），
@@ -334,7 +334,7 @@ kubectl get node -o wide
 kubectl get pods -A -o wide
 ```
 
-> 若升级失败，可将旧版本镜像包与旧二进制放回、重跑安装脚本并重启服务回退；外部 MySQL 场景建议升级前对数据库做备份（`mysqldump k3s` 或数据库快照）。
+> 若升级失败，可将旧版本镜像包与旧二进制放回、重跑安装脚本并重启服务回退；外部 `MySQL` 场景建议升级前对数据库做备份（`mysqldump k3s` 或数据库快照）。
 
 ## 9. 常见问题
 
@@ -359,18 +359,18 @@ sudo systemctl restart k3s-agent    # Agent 节点
 ### 9.3 Server 启动失败：连接 MySQL 报错
 
 - 确认连接串格式与可达性：`mysql -h<主机> -uk3s -p'<密码>' k3s -e "SELECT 1;"`
-- 确认账号已授权 `k3s.*`（含 CREATE，K3s 会自动建库/建表）
-- MySQL 版本须为官方认证版本（8.0 / 8.4 或 MariaDB 10.11 / 11.4）
+- 确认账号已授权 `k3s.*`（含 `CREATE`，`K3s` 会自动建库/建表）
+- `MySQL` 版本须为官方认证版本（8.0 / 8.4 或 `MariaDB` 10.11 / 11.4）
 - 密码含特殊字符时按 URL 编码转义（`@` → `%40` 等），或改用 `export K3S_DATASTORE_ENDPOINT` 方式避免引号/转义问题
 - 查看详细日志：`sudo journalctl -u k3s -n 100` 或 `sudo journalctl -u k3s -f`
 
 ### 9.4 Agent 上组件 Pod 起不来，Server 正常
 
-多为 **Agent 与 Server 的 `--data-dir` 不一致**：镜像包放到了别的目录，Agent 加载不到本地镜像。确认两端 `--data-dir` 相同（6.1）。
+多为 **`Agent` 与 `Server` 的 `--data-dir` 不一致**：镜像包放到了别的目录，`Agent` 加载不到本地镜像。确认两端 `--data-dir` 相同（6.1）。
 
 ### 9.5 内网已有私有镜像仓库（Harbor 等）
 
-可将 `--system-default-registry` 指向内网仓库，让 K3s 组件镜像从私有仓库拉取（替代本地镜像包）：
+可将 `--system-default-registry` 指向内网仓库，让 `K3s` 组件镜像从私有仓库拉取（替代本地镜像包）：
 
 ```bash
 sh install.sh \

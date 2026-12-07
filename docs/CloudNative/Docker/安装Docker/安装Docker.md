@@ -10,11 +10,11 @@ categories: ["Docker"]
 ---
 ## 1. 安装准备
 
-下载 docker 离线安装包，下载地址如下：
+下载 `docker` 离线安装包，下载地址如下：
 
 [Index of Linux/static/stable/x86_64/](https://download.docker.com/linux/static/stable/x86_64/)
 
-这里我们选择安装最新版本`docker-25.0.2.tgz`。
+这里我们选择安装最新版本 `docker-25.0.2.tgz`。
 
 ![installer-list](img/installer-list.jpg)
 
@@ -26,13 +26,13 @@ categories: ["Docker"]
 tar -zxvf docker-25.0.2.tgz
 ```
 
-解压后的文件夹 docker 中文件如下所示：
+解压后的 `docker` 文件夹中文件如下所示：
 
 ![docker-dir](img/docker-dir.jpg)
 
 ### 2.2 复制文件
 
-将 docker 中的全部文件，使用下面命令，复制到/usr/bin
+将 `docker` 中的全部文件，使用下面命令，复制到 /usr/bin
 
 ```bash
 cp ./docker/* /usr/bin
@@ -44,7 +44,7 @@ cp ./docker/* /usr/bin
 vi /etc/systemd/system/docker.service
 ```
 
-然后将下面内容复制到 docker.service。
+然后将下面内容复制到 `docker.service`。
 
 ```ini
 [Unit]
@@ -80,7 +80,7 @@ StartLimitInterval=60s
 WantedBy=multi-user.target
 ```
 
- 编辑好后，按 ESC 键后输入 :wq 保存并退出 docker.service 文件。
+编辑好后，按 ESC 键输入 `:wq` 保存并退出 `docker.service` 文件。
 
 ### 2.4 添加可执行权限
 
@@ -94,7 +94,7 @@ chmod +x /etc/systemd/system/docker.service
 systemctl daemon-reload
 ```
 
-注意，若修改了 docker.service 文件，则要重新加载该文件。
+注意，若修改了 `docker.service` 文件，则要重新加载该文件。
 
 ### 2.6 启动 docker
 
@@ -122,11 +122,11 @@ docker -v
 
 ## 3. 一键安装法
 
-如果您觉得上面的步骤繁琐，也可以用下面的办法，一键安装 docker。
+如果您觉得上面的步骤繁琐，也可以用下面的办法，一键安装 `docker`。
 
 ### 3.1 制作 docker.service 文件
 
-在 docker-25.0.2.tgz 同目录下，创建 docker.service，打开编辑文件，文件内容与 2.3 节完全一样，此处不再赘述。
+在 `docker-25.0.2.tgz` 同目录下，创建 `docker.service`，打开编辑文件，文件内容与 2.3 节完全一样，此处不再赘述。
 
 ### 3.2 制作一键安装脚本
 
@@ -134,7 +134,7 @@ docker -v
 touch install.sh
 ```
 
-打开编辑 install.sh，将以下内容复制到 install.sh，保存退出。
+打开 `install.sh`，将以下内容复制进去，保存退出。
 
 ```bash
 #!/bin/sh
@@ -158,7 +158,7 @@ docker -v
 
 ### 3.3 制作一键卸载脚本
 
-touch uninstall.sh，将以下内容复制到 uninstall.sh，保存退出。
+执行 `touch uninstall.sh`，将以下内容复制进去，保存退出。
 
 ```bash
 #!/bin/sh
@@ -175,11 +175,11 @@ echo '卸载成功'
 
 ### 3.4 安装 docker
 
-此时 docker-25.0.2.tgz 同目录下，还有上面创建的 docker.service，install.sh，uninstall.sh 这 3 个文件：
+此时 `docker-25.0.2.tgz` 同目录下，还有上面创建的 `docker.service`、`install.sh`、`uninstall.sh` 这 3 个文件：
 
 ![docker-bash](img/docker-bash.jpg)
 
-分别给 install.sh 和 uninstall.sh 赋予可执行权限。
+分别给 `install.sh` 和 `uninstall.sh` 赋予可执行权限。
 
 ```bash
 chmod +x install.sh
@@ -198,7 +198,7 @@ sh install.sh docker-25.0.2.tgz
 
 ### 3.6 安装 Docker Compose 插件
 
-本目录下各中间件均采用 `docker compose` 部署，需额外安装 compose 插件：
+本目录下各中间件均采用 `docker compose` 部署，需额外安装 `compose` 插件：
 
 ```bash
 # 下载 docker compose 插件到 /usr/local/lib/docker/cli-plugins（Docker 25 起默认目录）
@@ -210,5 +210,5 @@ chmod +x /usr/local/lib/docker/cli-plugins/docker-compose
 docker compose version
 ```
 
-> 若为旧版 docker-compose（独立二进制），可下载到 `/usr/bin/docker-compose` 后以 `docker-compose` 命令使用，但建议统一使用 `docker compose` 子命令。
+> 若为旧版 `docker-compose`（独立二进制），可下载到 `/usr/bin/docker-compose` 后以 `docker-compose` 命令使用，但建议统一使用 `docker compose` 子命令。
 

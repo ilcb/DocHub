@@ -163,6 +163,13 @@ const config: Config = {
           type: 'docSidebar',
           // 确保这里的ID与您的sidebar.js中某个文档的ID匹配
           position: 'left',
+          label: '运维实战',
+          sidebarId: 'opsSidebar',
+        },
+        {
+          type: 'docSidebar',
+          // 确保这里的ID与您的sidebar.js中某个文档的ID匹配
+          position: 'left',
           label: '工具',
           sidebarId: 'toolsSidebar',
         },

@@ -2,12 +2,18 @@
 # Prometheus 监控全家桶 —— docker-compose 部署版本
 # （Prometheus + Node-Exporter + Alertmanager + Grafana + cAdvisor）
 #
+# 目录约定（与官方镜像默认路径对齐）：
+#   Prometheus 配置  /etc/prometheus/prometheus.yml、/etc/prometheus/rules
+#   Prometheus 数据  /prometheus
+#   Alertmanager     /etc/alertmanager/alertmanager.yml、/alertmanager
+#   Grafana 数据     /var/lib/grafana
+#
 # 常用命令（在本目录 Docker构建Prometheus/ 下执行）：
 #   docker compose up -d
 #   docker compose ps
 #   docker compose logs -f
-#   docker compose down          # 停止并移除容器（命名卷数据保留）
-#   docker compose down -v       # 连数据卷一起清空
+#   docker compose down          # 停止并移除容器（bind mount 数据保留）
+#   docker compose down -v       # 仅清理残留命名卷；bind mount 数据不受影响
 # ============================================================
 
 services:
@@ -15,13 +21,16 @@ services:
     image: ${PROMETHEUS_IMAGE}
     container_name: prometheus
     restart: always
-    user: root
+    # 官方镜像默认以 nobody(65534) 运行；bind mount 的数据目录需 chown 65534
+    user: "65534:65534"
     ports:
       - "${PROMETHEUS_PORT}:9090"
     volumes:
-      - ${PROMETHEUS_CONF_DIR}/prometheus.yml:/prometheus/config/prometheus.yml
-      - ${PROMETHEUS_DATA_DIR:-prom-data}:/prometheus/data
-      - ${PROMETHEUS_RULES_DIR:-prom-rules}:/prometheus/rules
+      - ${PROMETHEUS_HOME:?set PROMETHEUS_HOME}/conf/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ${PROMETHEUS_HOME:?set PROMETHEUS_HOME}/conf/rules:/etc/prometheus/rules:ro
+      # 注意：TSDB 路径是 /prometheus，数据卷必须挂到 /prometheus，
+      # 不能挂到 /prometheus/data，否则数据写进容器可写层、重启即丢
+      - ${PROMETHEUS_HOME:?set PROMETHEUS_HOME}/data:/prometheus
       - /etc/localtime:/etc/localtime:ro
     command:
       # 支持热更新
@@ -29,7 +38,7 @@ services:
       # 保留 100 天的数据
       - '--storage.tsdb.retention.time=100d'
       - '--storage.tsdb.path=/prometheus'
-      - '--config.file=/prometheus/config/prometheus.yml'
+      - '--config.file=/etc/prometheus/prometheus.yml'
     networks:
       - prom-network
 
@@ -37,12 +46,15 @@ services:
     image: ${NODE_EXPORTER_IMAGE}
     container_name: node-exporter
     restart: always
+    # 只有拿到宿主机 PID 命名空间，采集到的进程/文件系统指标才属于宿主机
+    pid: host
     ports:
       - "${NODE_EXPORTER_PORT}:9100"
     volumes:
-      - /proc:/host/proc:ro
-      - /sys:/host/sys:ro
-      - /:/rootfs:ro
+      # 官方推荐写法：整个根目录以 rslave 方式挂入，配合 --path.rootfs
+      - /:/host:ro,rslave
+    command:
+      - '--path.rootfs=/host'
     networks:
       - prom-network
 
@@ -50,14 +62,19 @@ services:
     image: ${ALERTMANAGER_IMAGE}
     container_name: alertmanager
     restart: always
+    # 官方镜像默认以 nobody(65534) 运行
+    user: "65534:65534"
     ports:
       - "${ALERTMANAGER_PORT}:9093"
     volumes:
-      - ${PROMETHEUS_CONF_DIR}/alertmanager/alertmanager.yml:/alertmanager/config/alertmanager.yml
-      - ${PROMETHEUS_CONF_DIR}/alertmanager/template:/alertmanager/template
+      - ${PROMETHEUS_HOME:?set PROMETHEUS_HOME}/conf/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - ${PROMETHEUS_HOME:?set PROMETHEUS_HOME}/conf/alertmanager/template:/etc/alertmanager/templates:ro
+      # 持久化静默(silences)与通知日志，容器重建后不丢
+      - ${PROMETHEUS_HOME:?set PROMETHEUS_HOME}/alertmanager:/alertmanager
       - /etc/localtime:/etc/localtime:ro
     command:
-      - '--config.file=/alertmanager/config/alertmanager.yml'
+      - '--config.file=/etc/alertmanager/alertmanager.yml'
+      - '--storage.path=/alertmanager'
     networks:
       - prom-network
 
@@ -65,16 +82,16 @@ services:
     image: ${GRAFANA_IMAGE}
     container_name: grafana
     restart: always
-    user: root
+    # 官方镜像默认以 grafana(472) 运行；插件安装到挂载的 data 目录
+    user: "472:472"
     ports:
       - "${GRAFANA_PORT}:3000"
     volumes:
-      - ${GRAFANA_DATA_DIR:-grafana-data}:/var/lib/grafana
-      - ${GRAFANA_PLUGINS_DIR:-grafana-plugins}:/var/lib/grafana/plugins
+      - ${PROMETHEUS_HOME:?set PROMETHEUS_HOME}/grafana:/var/lib/grafana
       - /etc/localtime:/etc/localtime:ro
     environment:
       - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD}
-      - GF_INSTALL_PLUGINS=grafana-clock-panel,grafana-simple-json-datasource,grafana-piechart-panel
+      - GF_USERS_ALLOW_SIGN_UP=false
       - TZ=${TZ}
     depends_on:
       - prometheus
@@ -85,6 +102,10 @@ services:
     image: ${CADVISOR_IMAGE}
     container_name: cadvisor
     restart: always
+    # cAdvisor 需要读取宿主 cgroup / docker 元数据，必须放权
+    privileged: true
+    devices:
+      - /dev/kmsg
     ports:
       - "${CADVISOR_PORT}:8080"
     volumes:
@@ -92,14 +113,9 @@ services:
       - /var/run:/var/run:ro
       - /sys:/sys:ro
       - /var/lib/docker/:/var/lib/docker:ro
+      - /dev/disk/:/dev/disk:ro
     networks:
       - prom-network
-
-volumes:
-  prom-data:
-  prom-rules:
-  grafana-data:
-  grafana-plugins:
 
 networks:
   prom-network:

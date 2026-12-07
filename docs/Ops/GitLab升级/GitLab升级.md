@@ -6,24 +6,24 @@ hide_table_of_contents: false
 keywords: ["Docker", "GitLab"]
 tags: ["Docker", "GitLab", "CloudNative"]
 date: 2026-10-26
-categories: ["Docker"]
+categories: ["Ops"]
 ---
 
 ## GitLab 版本升级（docker-compose 部署版本）
 
-> 适用对象：按 [Docker 构建 GitLab](../Docker构建GitLab/Docker构建GitLab.md) 部署的 GitLab CE 实例（`.env` + `docker-compose.yml` 方式）
+> 适用对象：按 [Docker 构建 GitLab](../../CloudNative/Docker/Docker构建GitLab/Docker构建GitLab.md) 部署的 GitLab CE 实例（`.env` + `docker-compose.yml` 方式）
 > 若你的实例是从物理机 Omnibus 迁移而来，应先完成迁移（见 [GitLab 迁移](../GitLab迁移/GitLab迁移.md)），迁移稳定后再按本文升级
 
-升级 = 修改 `.env` 中的镜像版本号 → 重启容器，**每个版本约 5–15 分钟**。本文以 CE 17.4.1 升到目标版本为例，全程不涉及 EE。
+升级的动作本身很简单：改 `.env` 里的镜像版本号，再重启容器，每个版本约 5–15 分钟。本文以 CE 17.4.1 升到目标版本为例，全程不涉及 EE。
 
-开始前先记住两条铁律：
+有两件事必须先说清楚：
 
-1. **必须走官方升级路径，禁止跳版本**：GitLab 每年发布一个大版本（major，如 17 → 18）、每月一个小版本（minor）。**跨 major 必须先升到旧 major 的最新 minor**（如 17.4 → 17.11.x → 18.0），不能直接从 16.x 跳 18.x；minor 之间按列表逐版本升级；
-2. **每个版本升级前必须备份**：数据包 + `/etc/gitlab` 配置包（含 `gitlab-secrets.json`）。备份只能在**同版本**恢复，升级完成、验证稳定前不要删除该版本的备份。
+1. 必须走官方升级路径，禁止跳版本。GitLab 每年发布一个大版本（major，如 17 → 18），每月一个小版本（minor）。**跨 major 必须先升到旧 major 的最新 minor**（如 17.4 → 17.11.x → 18.0），不能直接从 16.x 跳到 18.x；minor 之间按列表逐版本升级；
+2. 每个版本升级前必须备份：数据包 + `/etc/gitlab` 配置包（含 `gitlab-secrets.json`）。备份只能在同版本恢复，升级完成、验证稳定前不要删该版本的备份。
 
 ## 1. 定位合规升级路径（第一步，最重要）
 
-GitLab 官方提供 **Upgrade Path** 工具，输入当前版本与目标版本，自动给出合规的最少升级步骤，无需自己推算。
+GitLab 官方提供了 Upgrade Path 工具，输入当前版本和目标版本，自动给出合规的最少升级步骤，不用自己推算。
 
 网页版（浏览器打开，在能联网的机器上）：
 
@@ -45,7 +45,7 @@ docker run --rm -it \
 17.4.1 → 17.11.4 → 18.0.0 → 18.x.y ...
 ```
 
-**记下这条链，后续按链上的版本逐个执行第 4 节**，跳过任何一步都可能失败。
+记下这条链，后续按链上的版本逐个执行第 4 节，跳过任何一步都可能失败。
 
 ## 2. 升级前准备
 
@@ -64,7 +64,7 @@ cd Docker构建GitLab
 docker compose exec gitlab gitlab-backup create
 ```
 
-> 数据备份（`*_gitlab_backup.tar`，含数据库转储与仓库）**版本相关**：只能在创建它的 GitLab 版本上恢复。因此升级过程中每升一个版本都要重新备份（见 4.4），回退时必须先把镜像降回备份对应的版本（见第 6 节）。
+> 数据备份（`*_gitlab_backup.tar`，含数据库转储与仓库）和版本绑定：只能在创建它的 GitLab 版本上恢复。所以升级过程中每升一个版本都要重新备份（见 4.4），回退时也必须先把镜像降回备份对应的版本（见第 6 节）。
 
 ### 2.3 备份配置包（含 gitlab-secrets.json）
 
@@ -74,7 +74,7 @@ docker compose exec gitlab gitlab-backup create
 docker compose exec gitlab tar -czf /var/opt/gitlab/backups/gitlab-config-$(date +%Y%m%d%H%M).tar.gz /etc/gitlab
 ```
 
-> 配置包（`gitlab-config-*.tar.gz`）**版本无关**：`gitlab.rb`、`gitlab-secrets.json`、证书等在升级期间原样保留在 `/etc/gitlab` 卷中，reconfigure 直接复用，不会随版本改变。其中 `gitlab-secrets.json` 必须保持**同一份**（从首次部署/迁移沿用至今），**不要**按新版本重新生成，否则 CI 变量、2FA、Runner token 等加密数据永久失效。
+> 配置包（`gitlab-config-*.tar.gz`）和版本无关：`gitlab.rb`、`gitlab-secrets.json`、证书等在升级期间原样保留在 `/etc/gitlab` 卷中，reconfigure 直接复用。其中 `gitlab-secrets.json` 必须一直是同一份（从首次部署/迁移沿用至今），不要按新版本重新生成，否则 CI 变量、2FA、Runner token 等加密数据永久失效。
 
 将备份从容器拉回宿主机，并确认体积非 0：
 
@@ -85,13 +85,13 @@ ls -lh /data/runtime/docker/gitlab/data/backups/
 
 ## 3. 修改 .env 镜像版本
 
-编辑 `.env`，将 `GITLAB_IMAGE` 改为升级链上的**下一个**版本（示例：17.4.1 → 17.11.4）：
+编辑 `.env`，把 `GITLAB_IMAGE` 改成升级链上的下一个版本（示例：17.4.1 → 17.11.4）：
 
 ```bash
 GITLAB_IMAGE=gitlab/gitlab-ce:17.11.4-ce.0
 ```
 
-> minor 版本请填 Upgrade Path 给出的**确切版本**（如 17.11.4），不要用 `latest`；同一大版本内的 patch 升级（如 17.4.1 → 17.4.6）可小幅跳升。
+> minor 版本请填 Upgrade Path 给出的确切版本（如 17.11.4），不要用 `latest`；同一大版本内的 patch 升级（如 17.4.1 → 17.4.6）可小幅跳升。
 
 ## 4. 逐版本升级
 
@@ -125,7 +125,7 @@ docker exec gitlab gitlab-rake gitlab:check SANITIZE=true
 
 ### 4.4 重复直到目标版本
 
-若升级链还有后续版本，回到第 3 节继续（**每升一个版本都要先做 2.2/2.3 的备份**），直到抵达目标版本。
+若升级链还有后续版本，回到第 3 节继续（每升一个版本都要先做 2.2/2.3 的备份），直到抵达目标版本。
 
 ## 5. 升级后收尾验证
 
@@ -156,7 +156,7 @@ docker compose down
 # 将上一版本的 *_gitlab_backup.tar 与 gitlab-config-*.tar.gz 放入对应目录
 ```
 
-> **注意**：数据备份只能在**同版本**恢复。若已升级到 17.11.4 但备份是 17.4.1 的，需先回退镜像到 17.4.1 再恢复备份；回退后如无该版本备份，则无法恢复数据，这也是铁律 2 要求"每版本都备份"的原因。
+> 数据备份只能在同版本恢复。若已升到 17.11.4 而备份还是 17.4.1 的，要先把镜像降回 17.4.1 再恢复；手上没有该版本的备份，数据就恢复不回来——这也是开头第 2 条要求每个版本都备份的原因。
 
 ## 7. 快速执行清单
 

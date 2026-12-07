@@ -6,7 +6,7 @@ hide_table_of_contents: false
 keywords: ["Docker", "GitLab"]
 tags: ["Docker", "GitLab", "CloudNative"]
 date: 2017-08-01
-categories: ["Docker"]
+categories: ["Ops"]
 ---
 
 ## GitLab 迁移：物理机 → Docker（CE 版实战教程）
@@ -15,15 +15,15 @@ categories: ["Docker"]
 > 目标端：服务器 B，Docker 安装 GitLab CE 17.4.1，通过 `http://<服务器B_IP>` 访问
 > 目标：代码、分组、用户、CI/CD 变量、Runner 等数据原样还原
 >
-> **本文以 GitLab CE（Community Edition）为例**，不涉及 EE。两端镜像必须都是 CE。
+> 本文以 GitLab CE（Community Edition）为例，不涉及 EE。两端镜像必须都是 CE。
 
-本篇与 [Docker 构建 GitLab](../Docker构建GitLab/Docker构建GitLab.md) 配套：部署篇讲全新部署与日常运维，本篇讲如何把物理机上的存量 GitLab 迁移到 Docker 环境。**服务器 B 的部署文件（`.env` + `docker-compose.yml`）复用部署篇的格式**，但迁移场景下 `.env` 中的 `GITLAB_OMNIBUS_CONFIG` **不会生效**（原因见 4.1），必须以修改 `gitlab.rb` 为准。
+本篇与 [Docker 构建 GitLab](../../CloudNative/Docker/Docker构建GitLab/Docker构建GitLab.md) 配套：部署篇讲全新部署与日常运维，本篇讲怎么把物理机上的存量 GitLab 搬进 Docker。服务器 B 的部署文件（`.env` + `docker-compose.yml`）直接复用部署篇的格式，但迁移场景下 `.env` 里的 `GITLAB_OMNIBUS_CONFIG` 不会生效（原因见 4.1），一切以修改 `gitlab.rb` 为准。
 
-开始前先记住三条铁律：
+有三件事决定迁移成败，动手前逐条确认：
 
-1. **版本必须完全一致**：服务器 B 的 CE 镜像必须与服务器 A 的 GitLab 版本**完全一致**（本文为 17.4.1），`gitlab/gitlab-ce:17.4.1-ce.0` 精确匹配；
-2. **`gitlab-secrets.json` 必须迁移**：它包含数据库加密密钥、CI/CD 变量加密密钥、2FA 密钥、Runner 认证密钥等，一旦丢失，加密数据将永久无法解密；
-3. **`external_url` 必须改为 IP**：恢复出来的 `gitlab.rb` 中 `external_url` 必须改为 `http://<服务器B_IP>`，否则页面、邮件、克隆地址全部指向旧域名。
+1. 版本必须完全一致。服务器 B 的 CE 镜像要和服务器 A 的 GitLab 版本严格相同（本文为 17.4.1），镜像 tag 用 `gitlab/gitlab-ce:17.4.1-ce.0` 精确匹配；
+2. `gitlab-secrets.json` 必须一起迁移。数据库、CI/CD 变量、2FA、Runner 认证的加密密钥都在里面，丢了这个文件，这些数据就永久解不开；
+3. `external_url` 必须改为 IP。恢复出来的 `gitlab.rb` 里 `external_url` 要改成 `http://<服务器B_IP>`，否则页面、邮件、克隆地址全部指向旧域名。
 
 ## 1. 整体流程与停服窗口
 
@@ -39,16 +39,16 @@ categories: ["Docker"]
                                      → 通知切换 → 关停 A
 ```
 
-建议预留 **30–60 分钟**停服窗口（取决于仓库体积）。窗口期内服务器 A 保持冻结状态（Web 不可访问、无写入），若需回退，`sudo gitlab-ctl start` 即可恢复原服务。
+建议预留 30–60 分钟停服窗口，具体时长取决于仓库体积。窗口期内服务器 A 保持冻结状态（Web 不可访问、无写入），若需回退，`sudo gitlab-ctl start` 即可恢复原服务。
 
 ## 2. 迁移前核对清单
 
 | 核对项     | 要求                                                | 检查命令/说明                                       |
 | ---------- | --------------------------------------------------- | ---------------------------------------------------- |
-| GitLab 版本 | B 必须与 A **完全相同**（本文 17.4.1，CE）           | Docker 镜像 tag 精确匹配（见下）                     |
-| 镜像类型   | 两端都是 **CE**                                     | B 用 `gitlab/gitlab-ce:17.4.1-ce.0`                  |
-| 访问地址   | A 为 `http://gitlab.xx.com`；B 为 `http://<B_IP>`   | 迁移后统一改为 IP（铁律 3）                          |
-| 磁盘空间   | B 至少预留 **2 倍备份包大小**                        | `df -h /data`                                        |
+| GitLab 版本 | B 必须与 A 完全相同（本文 17.4.1，CE）           | Docker 镜像 tag 精确匹配（见下）                     |
+| 镜像类型   | 两端都是 CE                                         | B 用 `gitlab/gitlab-ce:17.4.1-ce.0`                  |
+| 访问地址   | A 为 `http://gitlab.xx.com`；B 为 `http://<B_IP>`   | 迁移后统一改为 IP（开头第 3 条）                          |
+| 磁盘空间   | B 至少预留 2 倍备份包大小                        | `df -h /data`                                        |
 | 端口占用   | B 的 `80`、`2222` 未被占用，防火墙放行              | `ss -lntp \| grep -E ':80 \|:2222'`；容器 SSH 固定映射 `2222:22` |
 | 停服窗口   | 建议 30–60 分钟                                     | 取决于仓库体积                                       |
 | 备份可用   | A 可正常执行 gitlab-backup                          | 见下方一键预检                                       |
@@ -68,13 +68,13 @@ df -h /data
 ss -lntp | grep -E ':80 |:2222' || echo "80/2222 端口空闲 ✅"
 ```
 
-> **硬性条件**：版本不一致、备份命令不可用、`gitlab-secrets.json` 未迁移，都会导致恢复失败或加密数据永久不可用。预检不通过不要开始迁移。
+> 版本不一致、备份命令不可用、`gitlab-secrets.json` 未迁移，任何一条都会导致恢复失败或加密数据永久不可用。预检不通过就不要开始迁移。
 
 ## 3. 第一阶段：服务器 A（物理机）备份
 
 ### 3.1 清空可能导致重定向的自定义设置【必须】
 
-登录服务器 A 的 GitLab Web 界面：**Admin Area → Settings → Sign-in restrictions**，检查并清空以下两项（会随数据库备份带到 B，不清空会导致访问 IP 时被 302 重定向回旧域名）：
+登录服务器 A 的 GitLab Web 界面，进入 Admin Area → Settings → Sign-in restrictions，把以下两项清空。这两项会随数据库备份带到 B，不清空的话，用 IP 访问时会被 302 重定向回旧域名：
 
 - Home page URL
 - After sign-out path
@@ -92,9 +92,9 @@ sudo gitlab-ctl stop sidekiq
 sudo gitlab-ctl status
 ```
 
-> ⚠️ **不要执行 `gitlab-ctl stop` 全量停止**：备份需要连接 PostgreSQL 和 Redis，数据库停了 `gitlab-backup create` 会直接失败。只停 puma/sidekiq 即可保证备份一致性。
+> ⚠️ 不要执行 `gitlab-ctl stop` 全量停止：备份需要连接 PostgreSQL 和 Redis，数据库停了 `gitlab-backup create` 会直接失败。只停 puma/sidekiq 即可保证备份一致性。
 
-此后服务器 A 保持冻结状态（Web 不可访问）直至迁移完成。期间**不要在 A 上修改任何配置**，保证回退环境完好（回退只需 `sudo gitlab-ctl start`）。
+此后服务器 A 保持冻结状态（Web 不可访问）直至迁移完成。期间不要在 A 上改任何配置，保证回退环境完好（回退只需 `sudo gitlab-ctl start`）。
 
 ### 3.3 创建数据备份【必须】
 
@@ -117,14 +117,14 @@ ls -lh /var/opt/gitlab/backups/*_gitlab_backup.tar
 sudo tar -czvf gitlab-config.tar.gz /etc/gitlab
 ```
 
-打包后**必须校验** `gitlab-secrets.json` 在包内（铁律 2，它是迁移成败的关键）：
+打包后必须校验 `gitlab-secrets.json` 在包内（开头第 2 条，它是迁移成败的关键）：
 
 ```bash
 tar -tzf gitlab-config.tar.gz | grep -E "gitlab-secrets.json|gitlab.rb$"
 # 预期两条都列出；缺 gitlab-secrets.json 则重新打包
 ```
 
-> 备份包里**不包含** `/etc/gitlab` 下的任何文件，`gitlab.rb`、`gitlab-secrets.json`、TLS 证书、SSH 主机密钥全靠这个 tar 包迁移。
+> 备份包里不包含 `/etc/gitlab` 下的任何文件，`gitlab.rb`、`gitlab-secrets.json`、TLS 证书、SSH 主机密钥全靠这个 tar 包迁移。
 
 ### 3.5 一键备份打包脚本（可选，替代 3.2~3.4）
 
@@ -246,7 +246,7 @@ mkdir -p /data/runtime/docker/gitlab/{config,logs,data}
 mkdir -p /data/runtime/docker/gitlab/data/backups
 ```
 
-编写 `.env`（与 [Docker 构建 GitLab](../Docker构建GitLab/Docker构建GitLab.md) 相同格式，标注处为迁移定制项）：
+编写 `.env`（与 [Docker 构建 GitLab](../../CloudNative/Docker/Docker构建GitLab/Docker构建GitLab.md) 相同格式，标注处为迁移定制项）：
 
 ```bash
 # ---------- GitLab 环境变量（集中管理） ----------
@@ -318,7 +318,7 @@ volumes:
   gitlab-data:
 ```
 
-> ⚠️ **关键区别（迁移与全新部署）**：部署篇全新部署时 `/etc/gitlab/gitlab.rb` 不存在，`.env` 的 `GITLAB_OMNIBUS_CONFIG` 会在首次启动时写入 `gitlab.rb`；**迁移场景我们在 4.2 恢复了源端 `gitlab.rb`，环境变量将完全不生效**。因此 `external_url` 与 SSH 端口**只能**靠 4.2 修改 `gitlab.rb` 保证，不要依赖 `.env`。
+> ⚠️ 迁移与全新部署的关键区别：全新部署时 `/etc/gitlab/gitlab.rb` 不存在，`.env` 的 `GITLAB_OMNIBUS_CONFIG` 会在首次启动时写入 `gitlab.rb`；而迁移场景在 4.2 恢复了源端 `gitlab.rb`，**环境变量将完全不生效**。因此 `external_url` 与 SSH 端口只能靠 4.2 修改 `gitlab.rb` 来保证，不要指望 `.env`。
 
 ### 4.2 恢复配置文件并修改 gitlab.rb【必须】
 
@@ -335,7 +335,7 @@ ls -l /data/runtime/docker/gitlab/config/gitlab-secrets.json
 # 预期：文件存在，且来自服务器 A（可对比文件内容）
 ```
 
-修改 `gitlab.rb` 中的 `external_url` 与 SSH 端口（**必须改，`GITLAB_OMNIBUS_CONFIG` 不会覆盖**）：
+修改 `gitlab.rb` 中的 `external_url` 与 SSH 端口（必须改，`GITLAB_OMNIBUS_CONFIG` 不会覆盖）：
 
 ```bash
 CONFIG=/data/runtime/docker/gitlab/config/gitlab.rb
@@ -370,7 +370,7 @@ grep -E "^external_url|gitlab_shell_ssh_port" "$CONFIG"
 grep -n "backup_path" "$CONFIG" || echo "使用默认备份目录 /var/opt/gitlab/backups ✅"
 ```
 
-> 若源端 `gitlab.rb` 中还有 SMTP、LDAP 等自定义配置，会随文件一起保留生效，属预期行为；无需改动。也可以删除 `external_url` 行后完全交给 `.env`，但按铁律 3 保持两处一致，避免排障时被误导。
+> 若源端 `gitlab.rb` 中还有 SMTP、LDAP 等自定义配置，会随文件一起保留生效，属预期行为，无需改动。也可以删掉 `external_url` 行后完全交给 `.env` 管，但两处要保持一致（开头第 3 条），避免排障时被误导。
 
 ### 4.3 放置数据备份包【必须】
 
@@ -392,14 +392,14 @@ docker compose logs -f gitlab
 # 出现类似日志后即可继续：==> /var/log/gitlab/gitlab-rails/... Reconfigured!
 ```
 
-修正备份包属主（官方要求备份文件归 `git` 用户所有；**在容器内按用户名操作，不要在宿主机硬编码数字 UID**）：
+修正备份包属主（官方要求备份文件归 `git` 用户所有；在容器内按用户名操作，不要在宿主机硬编码数字 UID）：
 
 ```bash
 docker exec gitlab chown git:git /var/opt/gitlab/backups/*_gitlab_backup.tar
 docker exec gitlab chmod 600 /var/opt/gitlab/backups/*_gitlab_backup.tar
 ```
 
-如目录层级仍有权限报错，优先使用镜像自带的修复命令，**不要**对整个数据目录 `chown -R`（目录下有分属 `gitlab-psql` 等用户的数据库文件，整体改属主会导致 PostgreSQL 无法启动）：
+如目录层级仍有权限报错，优先使用镜像自带的修复命令，别对整个数据目录 `chown -R`（目录下有分属 `gitlab-psql` 等用户的数据库文件，整体改属主会导致 PostgreSQL 无法启动）：
 
 ```bash
 docker exec -it gitlab update-permissions
@@ -418,7 +418,7 @@ docker exec gitlab gitlab-ctl status
 # 预期：puma down、sidekiq down、postgresql run、redis run
 ```
 
-**自动提取备份前缀**（避免手抄 `BACKUP=` 前缀出错）：
+备份前缀建议自动提取，避免手抄 `BACKUP=` 出错：
 
 ```bash
 BACKUP_FILE=$(basename "$(ls /data/runtime/docker/gitlab/data/backups/*_gitlab_backup.tar | head -1)")
@@ -435,7 +435,7 @@ docker exec -i gitlab sh -c "yes | gitlab-backup restore BACKUP=$BACKUP_NAME"
 
 > `BACKUP=` 只需文件名去掉 `_gitlab_backup.tar` 的前缀部分。恢复过程需数分钟到数十分钟，日志会逐步出现 `Restoring...` 与 `done.`；若中途 `Permission denied`，回到 4.4 处理权限后重试。
 
-恢复完成后按 **reconfigure → restart** 的顺序收尾：
+恢复完成后按先 reconfigure、后重启的顺序收尾：
 
 ```bash
 docker exec -it gitlab gitlab-ctl reconfigure
@@ -450,7 +450,7 @@ docker restart gitlab
 
 | 序号 | 检查项   | 通过标准                                                |
 | ---- | -------- | ------------------------------------------------------- |
-| 1    | Web 访问 | `http://<服务器B_IP>` 正常打开，**不跳转**到旧域名      |
+| 1    | Web 访问 | `http://<服务器B_IP>` 正常打开，不跳转到旧域名      |
 | 2    | 用户登录 | 原账号密码可登录                                        |
 | 3    | 2FA      | 原 2FA 验证码可用，说明 `gitlab-secrets.json` 生效      |
 | 4    | 用户分组 | Admin Area 中用户数、分组数与源端一致                   |
@@ -524,7 +524,7 @@ git remote -v | grep "gitlab.xx.com" && echo "需要更新 remote URL"
 
 ### 6.3 更新 Runner 与外部集成
 
-**Runner**：secrets 迁移成功时 Runner 的认证 token 依然有效，通常只需修改每台 Runner 机器 `config.toml` 中的 `url` 并重启，**无需重新注册**（重新注册会生成新的 Runner 记录，丢失与历史作业的关联）：
+Runner：secrets 迁移成功时认证 token 依然有效，通常只需修改每台 Runner 机器 `config.toml` 中的 `url` 并重启，无需重新注册（重新注册会生成新的 Runner 记录，丢失与历史作业的关联）：
 
 ```bash
 # /etc/gitlab-runner/config.toml
@@ -536,7 +536,7 @@ sudo systemctl restart gitlab-runner
 
 仅当 token 确实失效时才重新注册。
 
-**外部集成**：迁移后检查并更新：
+外部集成：迁移后检查并更新以下几处：
 
 - Admin Area → Applications 中 OAuth 回调地址
 - 项目/群组 Webhook URL
@@ -544,17 +544,13 @@ sudo systemctl restart gitlab-runner
 
 ### 6.4 关闭服务器 A 的 GitLab
 
-验证通过后：
+验证通过后，停止服务器 A 的 GitLab 服务（A 目前 puma/sidekiq 已停，补 `sudo gitlab-ctl stop` 即可），并禁用其定时备份任务（`crontab -l` 检查），避免两套实例同时发送邮件、处理 webhook。
 
-- 停止服务器 A 的 GitLab 服务（A 目前 puma/sidekiq 已停，补 `sudo gitlab-ctl stop` 即可）
-- 禁用其定时备份任务（`crontab -l` 检查）
-- 避免两套实例同时发送邮件、处理 webhook
-
-在验证全部通过前**保留服务器 A 原环境**（配置未做任何修改）作为回退保障，回退只需 `sudo gitlab-ctl start`。
+验证全部通过前保留服务器 A 原环境（配置未做任何修改）作为回退保障，回退只需 `sudo gitlab-ctl start`。
 
 ## 7. `gitlab-secrets.json` 丢失或未生效的补救流程
 
-> **破坏性操作，先备份数据库。**
+> 破坏性操作，先备份数据库。
 > 仅当确认 `gitlab:doctor:secrets` 大量失败，且无法找回服务器 A 的 `gitlab-secrets.json` 时执行。
 
 ### 7.1 为所有用户禁用 2FA
@@ -601,7 +597,7 @@ UPDATE ci_runners SET token = NULL, token_encrypted = NULL;
 | A 一键 | `sudo bash gitlab-migrate-backup.sh`（可选，替代上面三步） | 产物与校验全部通过              |
 | A 传输 | `scp` 两个文件到 B                                      | B 的 `/tmp/` 有文件                  |
 | B 准备 | 建目录 + 编写 `.env`（版本钉死、URL 改 IP）             | `.env`/`docker-compose.yml` 就绪     |
-| B 配置 | 恢复配置到 config 目录，**改 gitlab.rb 的 external_url 与 SSH 端口** | 两处 grep 验证通过 |
+| B 配置 | 恢复配置到 config 目录，改 gitlab.rb 的 external_url 与 SSH 端口 | 两处 grep 验证通过 |
 | B 备份 | 备份包放入 `data/backups/`，容器内 `chown git:git`      | 属主为 git、权限 600                 |
 | B 启动 | `docker compose up -d` + `update-permissions`           | 日志出现 `gitlab Reconfigured!`      |
 | B 恢复 | 停 puma/sidekiq → `yes \| gitlab-backup restore BACKUP=<前缀>` | 恢复完成、无 Permission denied |

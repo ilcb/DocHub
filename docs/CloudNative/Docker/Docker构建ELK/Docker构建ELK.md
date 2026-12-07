@@ -12,31 +12,37 @@ categories: ["Docker"]
 
 ## ELK 架构
 
-+ Elasticsearch：开源分布式搜索引擎，提供搜集、分析、存储数据三大功能。
-+ Logstash：日志的搜集、分析、过滤工具，支持大量的数据获取方式。
-+ Kibana：为 Logstash 和 Elasticsearch 提供友好的日志分析 Web 界面，帮助汇总、分析和搜索重要数据日志。
++ `Elasticsearch`：开源分布式搜索引擎，提供搜集、分析、存储数据三大功能。
++ `Logstash`：日志的搜集、分析、过滤工具，支持大量的数据获取方式。
++ `Kibana`：为 `Logstash` 和 `Elasticsearch` 提供友好的日志分析 Web 界面，帮助汇总、分析和搜索重要数据日志。
 
 ![ELK架构](img/ELK架构.jpg)
 
-本文按 docker-compose 方式部署 **Elasticsearch + Kibana + Logstash** 三件套，镜像、端口、密码、目录、容器名等可配置项全部集中在 `.env` 中管理，其余配置项放在 `ELK_CONF_DIR` 下（默认 `/data/runtime/docker/elk/conf`）。
+本文按 `docker-compose` 方式部署 **`Elasticsearch` + `Kibana` + `Logstash`** 三件套，镜像、端口、密码、目录、容器名等可配置项全部集中在 `.env` 中管理，其余配置项放在 `${ELK_HOME}/conf` 下（默认 `/data/runtime/docker/elk/conf`）。
 
 ## 1. 宿主目录
 
 | 宿主目录 | 用途 | 容器内用户 |
 |---------|------|-----------|
-| `/data/runtime/docker/elk/elasticsearch/data` | ES 数据 | uid 1000 |
-| `/data/runtime/docker/elk/elasticsearch/logs` | ES 日志 | uid 1000 |
-| `/data/runtime/docker/elk/elasticsearch/plugins` | ES 插件 | uid 1000 |
-| `/data/runtime/docker/elk/kibana/data` | Kibana 数据 | uid 1000 |
-| `/data/runtime/docker/elk/kibana/logs` | Kibana 日志 | uid 1000 |
-| `/data/runtime/docker/elk/logstash/data` | Logstash 数据 | uid 1000 |
-| `/data/runtime/docker/elk/conf` | 配置文件（elasticsearch/kibana/logstash.yml、pipeline/） | 只读 |
+| `/data/runtime/docker/elk/elasticsearch/data`（`ELK_HOME/elasticsearch/data`） | `ES` 数据（挂到 `/usr/share/elasticsearch/data`） | uid 1000 |
+| `/data/runtime/docker/elk/logstash/data`（`ELK_HOME/logstash/data`） | Logstash 持久化队列 / 运行数据 | uid 1000 |
+| `/data/runtime/docker/elk/conf`（`ELK_HOME/conf`） | 配置文件（`elasticsearch/kibana/logstash.yml`、`pipeline/`） | 只读 |
 
-> 数据目录：`.env` 中 `*_DATA_DIR` 等留空则回退使用 Docker 命名卷；**配置目录 `ELK_CONF_DIR` 为必填**，需先按第 2 节复制配置。
+> `.env` 只需配置 `ELK_HOME`，compose 自动派生并挂载其下的 `conf` / `elasticsearch/data` / `logstash/data`。`ELK_HOME` 为必填（compose 使用 `:?` 校验），避免变量为空时拼出 `/data` 这类危险路径。
+>
+> `ES` 与 `Kibana` 的日志直接输出到 stdout，用 `docker compose logs` 查看即可，无需映射日志目录；`ES` 插件应通过自定义镜像预装，不建议把宿主机空目录挂到 `/usr/share/elasticsearch/plugins`（会覆盖镜像内已有插件）。
 
 ## 2. 创建宿主目录并设置权限
 
-bind mount 首次使用需先建目录并授权（es/kibana/logstash 容器内用户 uid 1000）：
+`Elasticsearch` 依赖 `vm.max_map_count`（`bootstrap.memory_lock` 还依赖 memlock ulimit），宿主机需先满足内核参数要求：
+
+```bash
+# 立即生效；写入 /etc/sysctl.conf 可持久化
+sudo sysctl -w vm.max_map_count=262144
+echo "vm.max_map_count=262144" | sudo tee -a /etc/sysctl.conf
+```
+
+bind mount 首次使用需先建目录并授权（`es`/`logstash` 容器内用户 uid 1000）：
 
 ```bash
 # 1) 配置目录：首次部署把部署包 conf/ 复制到宿主根，之后直接修改宿主目录下的配置
@@ -44,7 +50,7 @@ mkdir -p /data/runtime/docker/elk/conf
 cp -r ./conf/. /data/runtime/docker/elk/conf/
 
 # 2) 数据目录
-mkdir -p /data/runtime/docker/elk/{elasticsearch/{data,logs,plugins},kibana/{data,logs},logstash/data}
+mkdir -p /data/runtime/docker/elk/{elasticsearch/data,logstash/data}
 chown -R 1000:1000 /data/runtime/docker/elk
 ```
 
@@ -72,18 +78,13 @@ KIBANA_PORT=5601
 LOGSTASH_PORT=4560
 
 # ===== 密码（elastic 用户密码在首次启动时按 ELASTIC_PASSWORD 自动设置）=====
+# 其它内置用户如需改密：docker compose exec elasticsearch elasticsearch-reset-password -u <user> -i
 ELASTIC_PASSWORD=elastic
 KIBANA_PASSWORD=elastic
 LOGSTASH_PASSWORD=elastic
 
-# ===== 宿主机数据目录（统一约定 /data/runtime/docker/<服务>）；留空则回退到命名卷 =====
-ELASTIC_DATA_DIR=/data/runtime/docker/elk/elasticsearch/data
-ELASTIC_LOGS_DIR=/data/runtime/docker/elk/elasticsearch/logs
-ELASTIC_PLUGINS_DIR=/data/runtime/docker/elk/elasticsearch/plugins
-KIBANA_DATA_DIR=/data/runtime/docker/elk/kibana/data
-KIBANA_LOGS_DIR=/data/runtime/docker/elk/kibana/logs
-LOGSTASH_DATA_DIR=/data/runtime/docker/elk/logstash/data
-ELK_CONF_DIR=/data/runtime/docker/elk/conf
+# ===== 宿主机服务根目录（compose 按需引用其下各子目录）=====
+ELK_HOME=/data/runtime/docker/elk
 TZ=Asia/Shanghai
 ```
 
@@ -92,12 +93,11 @@ TZ=Asia/Shanghai
 | 变量 | 说明 | 示例 |
 |------|------|------|
 | `ELASTIC_IMAGE` / `KIBANA_IMAGE` / `LOGSTASH_IMAGE` | 镜像版本 | `elasticsearch:8.17.0` 等 |
-| `ELASTIC_PORT` / `ELASTIC_TRANSPORT_PORT` | ES HTTP / 节点通信端口 | `9200` / `9300` |
+| `ELASTIC_PORT` / `ELASTIC_TRANSPORT_PORT` | `ES` HTTP / 节点通信端口 | `9200` / `9300` |
 | `KIBANA_PORT` | Kibana 端口 | `5601` |
 | `LOGSTASH_PORT` | Logstash TCP 输入端口 | `4560` |
-| `ELASTIC_PASSWORD` / `KIBANA_PASSWORD` / `LOGSTASH_PASSWORD` | 各组件访问 ES 的密码 | `elastic` |
-| `ELASTIC_DATA_DIR` 等 | 数据目录，留空回退命名卷 | `/data/runtime/docker/elk/...` |
-| `ELK_CONF_DIR` | 配置目录（必填，先复制 conf/） | `/data/runtime/docker/elk/conf` |
+| `ELASTIC_PASSWORD` / `KIBANA_PASSWORD` / `LOGSTASH_PASSWORD` | 各组件访问 `ES` 的密码 | `elastic` |
+| `ELK_HOME` | 服务根目录，compose 自动挂载 `conf` / `elasticsearch/data` / `logstash/data` | `/data/runtime/docker/elk` |
 | `TZ` | 时区 | `Asia/Shanghai` |
 
 ## 5. docker-compose.yml
@@ -122,11 +122,14 @@ services:
       - "${ELASTIC_PORT}:9200"
       - "${ELASTIC_TRANSPORT_PORT}:9300"
     volumes:
-      - ${ELK_CONF_DIR}/elasticsearch.yml:/usr/share/elasticsearch/config/elasticsearch.yml
-      - ${ELASTIC_DATA_DIR:-es-data}:/usr/share/elasticsearch/data
-      - ${ELASTIC_LOGS_DIR:-es-logs}:/usr/share/elasticsearch/logs
-      - ${ELASTIC_PLUGINS_DIR:-es-plugins}:/usr/share/elasticsearch/plugins
+      - ${ELK_HOME:?set ELK_HOME}/conf/elasticsearch.yml:/usr/share/elasticsearch/config/elasticsearch.yml:ro
+      - ${ELK_HOME:?set ELK_HOME}/elasticsearch/data:/usr/share/elasticsearch/data
       - /etc/localtime:/etc/localtime:ro
+    healthcheck:
+      test: ["CMD-SHELL", "curl -s -u elastic:${ELASTIC_PASSWORD} http://127.0.0.1:9200/_cluster/health | grep -qE '\"(green|yellow)\"'"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
     networks:
       - elk-network
 
@@ -142,12 +145,11 @@ services:
     ports:
       - "${KIBANA_PORT}:5601"
     volumes:
-      - ${ELK_CONF_DIR}/kibana.yml:/usr/share/kibana/config/kibana.yml
-      - ${KIBANA_DATA_DIR:-kb-data}:/usr/share/kibana/data
-      - ${KIBANA_LOGS_DIR:-kb-logs}:/usr/share/kibana/logs
+      - ${ELK_HOME:?set ELK_HOME}/conf/kibana.yml:/usr/share/kibana/config/kibana.yml:ro
       - /etc/localtime:/etc/localtime:ro
     depends_on:
-      - elasticsearch
+      elasticsearch:
+        condition: service_healthy
     networks:
       - elk-network
 
@@ -161,15 +163,18 @@ services:
     ports:
       - "${LOGSTASH_PORT}:4560"
     volumes:
-      - ${ELK_CONF_DIR}/logstash.yml:/usr/share/logstash/config/logstash.yml
-      - ${ELK_CONF_DIR}/pipelines.yml:/usr/share/logstash/config/pipelines.yml
-      - ${ELK_CONF_DIR}/pipeline:/usr/share/logstash/pipeline
-      - ${LOGSTASH_DATA_DIR:-ls-data}:/usr/share/logstash/data
+      - ${ELK_HOME:?set ELK_HOME}/conf/logstash.yml:/usr/share/logstash/config/logstash.yml:ro
+      - ${ELK_HOME:?set ELK_HOME}/conf/pipelines.yml:/usr/share/logstash/config/pipelines.yml:ro
+      - ${ELK_HOME:?set ELK_HOME}/conf/pipeline:/usr/share/logstash/pipeline:ro
+      # 持久化队列 / uuid 等运行数据（启用 PQ 时必须挂载）
+      - ${ELK_HOME:?set ELK_HOME}/logstash/data:/usr/share/logstash/data
       - /etc/localtime:/etc/localtime:ro
     depends_on:
-      - elasticsearch
+      elasticsearch:
+        condition: service_healthy
     networks:
       - elk-network
+
 
 networks:
   elk-network:
@@ -178,21 +183,18 @@ networks:
 
 ## 6. 设置密码（首次启动必须）
 
-镜像默认开启 xpack 安全（`xpack.security.enabled=true`，见 `${ELK_CONF_DIR}/elasticsearch.yml`）。首次启动后，为内置用户统一设置密码：
+镜像默认开启 `xpack` 安全（`xpack.security.enabled=true`，见 `${ELK_HOME}/conf/elasticsearch.yml`）。`elastic` 用户密码由 `.env` 的 `ELASTIC_PASSWORD` 在首次启动时自动写入；`kibana_system` / `logstash_system` 等内置用户需要单独重置：
 
 ```bash
-# 进入 elasticsearch 容器
-docker exec -it elasticsearch /bin/bash
-# 交互式设置所有内置用户密码（最低 6 个字符，可统一设为 elastic）
-./bin/elasticsearch-setup-passwords interactive
-# 退出并重启服务
-exit
-docker restart elasticsearch
+# 8.x 已移除 elasticsearch-setup-passwords，改用 elasticsearch-reset-password
+# -u 指定用户，-i 表示交互式输入新密码
+docker compose exec elasticsearch elasticsearch-reset-password -u kibana_system -i
+docker compose exec elasticsearch elasticsearch-reset-password -u logstash_system -i
 ```
 
 ![set_password](img/set_password.jpg)
 
-然后把设置的密码同步到 `.env` 的 `ELASTIC_PASSWORD` / `KIBANA_PASSWORD` / `LOGSTASH_PASSWORD`，再执行 `docker compose up -d` 重建 kibana / logstash。
+然后把设置的密码同步到 `.env` 的 `KIBANA_PASSWORD` / `LOGSTASH_PASSWORD`，再执行 `docker compose up -d` 重建 `kibana` / `logstash`。
 
 ## 7. 启动
 
@@ -201,8 +203,8 @@ cd Docker构建ELK
 docker compose up -d
 docker compose ps
 docker compose logs -f
-docker compose down        # 停止并移除容器（命名卷数据保留）
-docker compose down -v     # 连数据卷一起清空
+docker compose down        # 停止并移除容器（bind mount 数据保留）
+docker compose down -v     # 仅清理残留命名卷；bind mount 数据不受影响
 ```
 
 ## 8. 验证
@@ -213,7 +215,7 @@ docker compose down -v     # 连数据卷一起清空
 
 Kibana 控制台: `http://<服务器IP>:5601`
 
-### 管道示例（`${ELK_CONF_DIR}/pipeline/test.conf`）
+### 管道示例（`${ELK_HOME}/conf/pipeline/test.conf`）
 
 Logstash 监听 TCP 4560 端口，把收到的日志写入 Elasticsearch：
 

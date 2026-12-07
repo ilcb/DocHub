@@ -10,23 +10,22 @@ categories: ["Docker"]
 ---
 ## Docker 构建 MongoDB（docker-compose 部署版本）
 
-MongoDB 是一款开源的非关系型文档数据库。本文按 docker-compose 方式部署 MongoDB 单节点（开启鉴权），镜像、端口、账号、容器名、数据目录等全部集中在 `.env` 中管理。
+`MongoDB` 是一款开源的非关系型文档数据库。本文按 `docker-compose` 方式部署 `MongoDB` 单节点（开启鉴权），镜像、端口、账号、容器名、数据目录等全部集中在 `.env` 中管理。
 
 ## 1. 宿主目录
 
 | 宿主目录 | 用途 | 容器内用户 |
 |---------|------|-----------|
-| `/data/runtime/docker/mongodb/data` | 数据文件 | uid 999 |
-| `/data/runtime/docker/mongodb/config` | 配置数据库 | uid 999 |
+| `/data/runtime/docker/mongodb/data`（`MONGO_HOME/data`） | 数据文件 | uid 999 |
 
-> 若将 `.env` 中 `MONGO_DATA_DIR` / `MONGO_CONFIG_DIR` 留空，则回退使用 Docker 命名卷 `mongo-data` / `mongo-config`，无需创建宿主目录。
+> `.env` 只需配置 `MONGO_HOME`，compose 自动派生并挂载其下的 `data`。`MONGO_HOME` 为必填（compose 使用 `:?` 校验），避免变量为空时拼出 `/data` 这类危险路径。
 
 ## 2. 创建宿主目录并设置权限
 
-bind mount 首次使用需先建目录并授权（容器内 mongodb 用户 uid 999）：
+bind mount 首次使用需先建目录并授权（容器内 `mongodb` 用户 uid 999）：
 
 ```bash
-mkdir -p /data/runtime/docker/mongodb/{data,config}
+mkdir -p /data/runtime/docker/mongodb/data
 chown -R 999:999 /data/runtime/docker/mongodb
 ```
 
@@ -41,9 +40,8 @@ MONGO_ROOT_USER=admin
 MONGO_ROOT_PASSWORD=root_password
 MONGO_PORT=27017
 MONGO_CONTAINER_NAME=mongodb
-# 宿主机数据目录（统一约定 /data/runtime/docker/<服务>）；留空则回退到命名卷
-MONGO_DATA_DIR=/data/runtime/docker/mongodb/data
-MONGO_CONFIG_DIR=/data/runtime/docker/mongodb/config
+# 宿主机服务根目录（compose 自动派生 data 子目录）
+MONGO_HOME=/data/runtime/docker/mongodb
 TZ=Asia/Shanghai
 ```
 
@@ -55,7 +53,7 @@ TZ=Asia/Shanghai
 | `MONGO_CONTAINER_NAME` | 容器名 | `mongodb` |
 | `MONGO_PORT` | 宿主机端口 | `27017` |
 | `MONGO_ROOT_USER` / `MONGO_ROOT_PASSWORD` | 管理员账号密码 | `admin` / `root_password` |
-| `MONGO_DATA_DIR` / `MONGO_CONFIG_DIR` | 数据 / 配置目录，留空回退命名卷 | `/data/runtime/docker/mongodb/...` |
+| `MONGO_HOME` | 服务根目录，compose 自动挂载 `data` | `/data/runtime/docker/mongodb` |
 | `TZ` | 时区 | `Asia/Shanghai` |
 
 ## 5. docker-compose.yml
@@ -79,17 +77,14 @@ services:
       - "--auth"
       - "--bind_ip_all"
     volumes:
-      - ${MONGO_DATA_DIR:-mongo-data}:/data/db
-      - ${MONGO_CONFIG_DIR:-mongo-config}:/data/configdb
+      # 单节点只需数据目录；/data/configdb 仅副本集 config server 使用
+      - ${MONGO_HOME:?set MONGO_HOME}/data:/data/db
     healthcheck:
       test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
       interval: 10s
       timeout: 5s
       retries: 10
 
-volumes:
-  mongo-data:
-  mongo-config:
 ```
 
 ## 6. 启动
@@ -99,8 +94,8 @@ cd Docker构建MongoDB
 docker compose up -d
 docker compose ps
 docker compose logs -f mongodb
-docker compose down        # 停止并移除容器（命名卷数据保留）
-docker compose down -v     # 连数据卷一起清空
+docker compose down        # 停止并移除容器（bind mount 数据保留）
+docker compose down -v     # 仅清理残留命名卷；bind mount 数据不受影响
 ```
 
 ## 7. 验证
@@ -115,13 +110,11 @@ docker exec -it mongodb mongosh -u admin -p root_password --authenticationDataba
 ```bash
 use admin
 db.createUser({
-  user: 'admin',
-  pwd: 'admin123456',
+  user: 'appuser',
+  pwd: 'app123456',
   roles: [
-    { role: "userAdminAnyDatabase", db: "admin" },
     { role: "readWriteAnyDatabase", db: "admin" },
-    { role: "dbAdminAnyDatabase", db: "admin" },
-    { role: "clusterAdmin", db: "admin" }
+    { role: "dbAdminAnyDatabase", db: "admin" }
   ]
 });
 ```
@@ -129,5 +122,5 @@ db.createUser({
 ### 验证用户创建
 
 ```bash
-docker exec -it mongodb mongosh -u admin -p admin123456 --authenticationDatabase admin
+docker exec -it mongodb mongosh -u appuser -p app123456 --authenticationDatabase admin
 ```

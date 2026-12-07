@@ -10,31 +10,25 @@ categories: ["Docker"]
 ---
 ## Docker 构建 Nacos（docker-compose 部署版本）
 
-Nacos 是阿里开源的服务发现 / 配置中心。本文按 docker-compose 方式部署 Nacos（默认 `MODE=standalone`，**内嵌存储、开箱即用、不依赖外部数据库**），镜像、端口、目录、容器名等全部集中在 `.env` 中管理。如需持久化到 MySQL，按文末「MySQL 持久化」配置。
+`Nacos` 是阿里开源的服务发现 / 配置中心。本文按 `docker-compose` 方式部署 `Nacos`（默认 `MODE=standalone`，**内嵌存储、开箱即用、不依赖外部数据库**），镜像、端口、目录、容器名等全部集中在 `.env` 中管理。如需持久化到 `MySQL`，按文末「`MySQL` 持久化」配置。
 
 ## 1. 宿主目录
 
 | 宿主目录 | 用途 | 容器内用户 |
 |---------|------|-----------|
-| `/data/runtime/docker/nacos/conf` | 配置文件 | root（容器以 root 运行） |
-| `/data/runtime/docker/nacos/logs` | 运行日志 | root |
-| `/data/runtime/docker/nacos/data` | 数据目录 | root |
+| `/data/runtime/docker/nacos/logs`（`NACOS_HOME/logs`） | 运行日志 | root（容器以 root 运行） |
+| `/data/runtime/docker/nacos/data`（`NACOS_HOME/data`） | 数据目录（内嵌存储） | root |
 
-> 若将 `.env` 中 `NACOS_*_DIR` 留空，则回退使用 Docker 命名卷，无需创建宿主目录。
+> `.env` 只需配置 `NACOS_HOME`，compose 自动派生并挂载其下的 `logs` / `data`。`NACOS_HOME` 为必填（compose 使用 `:?` 校验），避免变量为空时拼出 `/data` 这类危险路径。
+>
+> **不要**把宿主机空目录挂到 `/home/nacos/conf`：镜像内 `/home/nacos/conf` 自带 `application.properties`，空目录会把默认配置整个遮住，导致 Nacos 启动失败。需要自定义时优先用环境变量；确需改文件，先把镜像内整个 `conf/` 复制出来再挂载。
 
-## 2. 创建宿主目录并初始化配置
+## 2. 创建宿主目录
 
 bind mount 首次使用需先建目录（容器以 root 运行，无需授权）：
 
 ```bash
-mkdir -p /data/runtime/docker/nacos/{conf,logs,data}
-```
-
-**关键一步**：`conf` 目录会整个挂载覆盖镜像内置的 `/home/nacos/conf`，空目录直接启动会缺配置。先用镜像自带文件初始化：
-
-```bash
-docker run --rm -v /data/runtime/docker/nacos/conf:/mnt \
-  --entrypoint cp nacos/nacos-server:2.3.1 -r /home/nacos/conf/. /mnt/
+mkdir -p /data/runtime/docker/nacos/{logs,data}
 ```
 
 ## 3. 编制 .env
@@ -51,10 +45,8 @@ NACOS_GRPC_PORT=9848
 # 是否开启鉴权（测试环境建议 false）
 NACOS_AUTH_ENABLE=false
 
-# 宿主机数据目录（统一约定 /data/runtime/docker/<服务>）；留空则回退到命名卷
-NACOS_CONF_DIR=/data/runtime/docker/nacos/conf
-NACOS_LOGS_DIR=/data/runtime/docker/nacos/logs
-NACOS_DATA_DIR=/data/runtime/docker/nacos/data
+# 宿主机服务根目录（compose 自动派生 logs/data 子目录）
+NACOS_HOME=/data/runtime/docker/nacos
 
 # ---------- MySQL 持久化（默认不启用）----------
 # 默认 SPRING_DATASOURCE_PLATFORM=，走内嵌存储 standalone。
@@ -82,8 +74,8 @@ TZ=Asia/Shanghai
 | `NACOS_PORT` | 主端口 | `8848` |
 | `NACOS_GRPC_PORT` | gRPC 端口映射，需与 `NACOS_PORT+1000` 一致 | `9848` |
 | `NACOS_AUTH_ENABLE` | 是否开启鉴权（测试环境建议 false） | `false` |
-| `SPRING_DATASOURCE_PLATFORM` | 留空=内嵌存储；`mysql`=MySQL 持久化 | （空）/ `mysql` |
-| `NACOS_CONF_DIR` / `_LOGS_DIR` / `_DATA_DIR` | 配置 / 日志 / 数据目录，留空回退命名卷 | `/data/runtime/docker/nacos/...` |
+| `SPRING_DATASOURCE_PLATFORM` | 留空=内嵌存储；`mysql`=`MySQL` 持久化 | （空）/ `mysql` |
+| `NACOS_HOME` | 服务根目录，compose 自动挂载 `logs` / `data` | `/data/runtime/docker/nacos` |
 | `TZ` | 时区 | `Asia/Shanghai` |
 
 ## 5. docker-compose.yml
@@ -115,19 +107,16 @@ services:
       - "${NACOS_PORT}:8848"
       - "${NACOS_GRPC_PORT}:9848"
     volumes:
-      - ${NACOS_CONF_DIR:-nacos-conf}:/home/nacos/conf
-      - ${NACOS_LOGS_DIR:-nacos-logs}:/home/nacos/logs
-      - ${NACOS_DATA_DIR:-nacos-data}:/home/nacos/data
+      # 不挂载 /home/nacos/conf：空目录会覆盖镜像内默认的 application.properties，
+      # 导致 Nacos 启动失败；需要改配置时用环境变量，或复制完整 conf 后再挂载
+      - ${NACOS_HOME:?set NACOS_HOME}/logs:/home/nacos/logs
+      - ${NACOS_HOME:?set NACOS_HOME}/data:/home/nacos/data
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://127.0.0.1:8848/nacos/v1/console/health/readiness || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 10
 
-volumes:
-  nacos-conf:
-  nacos-logs:
-  nacos-data:
 ```
 
 ## 6. 启动
@@ -137,8 +126,8 @@ cd Docker构建Nacos
 docker compose up -d
 docker compose ps
 docker compose logs -f nacos
-docker compose down        # 停止并移除容器（命名卷数据保留）
-docker compose down -v     # 连数据卷一起清空
+docker compose down        # 停止并移除容器（bind mount 数据保留）
+docker compose down -v     # 仅清理残留命名卷；bind mount 数据不受影响
 ```
 
 ## 7. 验证与登录
@@ -149,8 +138,8 @@ docker compose down -v     # 连数据卷一起清空
 
 ## 8. MySQL 持久化（可选）
 
-1. 在 MySQL 中新建 `nacos_config` 库，并执行官方脚本 `nacos-db.sql`：https://github.com/alibaba/nacos/blob/master/config/src/main/resources/META-INF/nacos-db.sql
+1. 在 `MySQL` 中新建 `nacos_config` 库，并执行官方脚本 `nacos-db.sql`：https://github.com/alibaba/nacos/blob/master/config/src/main/resources/META-INF/nacos-db.sql
 2. 编辑 `.env`，取消 `SPRING_DATASOURCE_PLATFORM=mysql` 一行注释，并填写 `MYSQL_SERVICE_*` 各项
 3. 重新启动：`docker compose up -d`
 
-> **注意**：`MYSQL_SERVICE_HOST` 一定要设置为宿主机可达 IP（nacos 与 mysql 是不同容器，不能用 localhost）。
+> **注意**：`MYSQL_SERVICE_HOST` 一定要设置为宿主机可达 IP（`nacos` 与 `mysql` 是不同容器，不能用 `localhost`）。

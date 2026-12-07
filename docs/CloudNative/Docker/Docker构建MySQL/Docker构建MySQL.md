@@ -10,24 +10,24 @@ categories: ["Docker"]
 ---
 ## Docker 构建 MySQL（docker-compose 部署版本）
 
-MySQL 是最流行的开源关系型数据库。本文按 docker-compose 方式部署 MySQL 单节点，镜像、端口、密码、容器名、数据目录等全部集中在 `.env` 中管理。
+`MySQL` 是最流行的开源关系型数据库。本文按 `docker-compose` 方式部署 `MySQL` 单节点，镜像、端口、密码、容器名、数据目录等全部集中在 `.env` 中管理。
 
 ## 1. 宿主目录
 
 | 宿主目录 | 用途 | 容器内用户 |
 |---------|------|-----------|
-| `/data/runtime/docker/mysql/data` | 数据库数据文件 | uid 999 |
-| `/data/runtime/docker/mysql/logs` | MySQL 运行日志 | uid 999 |
-| `/data/runtime/docker/mysql/conf` | 配置文件（my.cnf） | 只读 |
+| `/data/runtime/docker/mysql/data`（`MYSQL_HOME/data`） | 数据库数据文件 | uid 999 |
+| `/data/runtime/docker/mysql/logs`（`MYSQL_HOME/logs`） | `MySQL` 运行日志 | uid 999 |
+| `/data/runtime/docker/mysql/conf`（`MYSQL_HOME/conf`） | 配置文件（`my.cnf`） | 只读 |
 
-> 数据目录：`.env` 中 `MYSQL_DATA_DIR` / `MYSQL_LOG_DIR` 留空则回退使用 Docker 命名卷；**配置目录 `MYSQL_CONF_DIR` 为必填**，需先按第 2 节复制配置。
+> `.env` 只需配置 `MYSQL_HOME`，compose 自动派生并挂载其下的 `data` / `logs` / `conf`。`MYSQL_HOME` 为必填（compose 使用 `:?` 校验），避免变量为空时拼出 `/data` 这类危险路径。
 
 ## 2. 创建宿主目录并设置权限
 
-bind mount 首次使用需先建目录并授权（容器内 mysql 用户 uid 999）：
+bind mount 首次使用需先建目录并授权（容器内 `mysql` 用户 uid 999）：
 
 ```bash
-# 1) 配置目录：首次部署把部署包 conf/ 复制到宿主根，之后直接修改宿主目录下的配置
+# 1) 配置目录：把部署包 conf/ 复制到宿主机服务根目录
 mkdir -p /data/runtime/docker/mysql/conf
 cp -r ./conf/. /data/runtime/docker/mysql/conf/
 
@@ -49,10 +49,8 @@ MYSQL_DATABASE=myapp
 MYSQL_USER=myapp
 MYSQL_PASSWORD=myapp123
 MYSQL_PORT=3306
-# 宿主机数据目录（统一约定 /data/runtime/docker/<服务>）；留空则回退到命名卷
-MYSQL_DATA_DIR=/data/runtime/docker/mysql/data
-MYSQL_LOG_DIR=/data/runtime/docker/mysql/logs
-MYSQL_CONF_DIR=/data/runtime/docker/mysql/conf
+# 宿主机服务根目录（compose 自动派生 data/logs/conf 子目录）
+MYSQL_HOME=/data/runtime/docker/mysql
 TZ=Asia/Shanghai
 ```
 
@@ -65,8 +63,7 @@ TZ=Asia/Shanghai
 | `MYSQL_PORT` | 宿主机端口 | `3306` |
 | `MYSQL_ROOT_PASSWORD` | root 密码 | `root1234` |
 | `MYSQL_DATABASE` / `MYSQL_USER` / `MYSQL_PASSWORD` | 初始化库与业务账号 | `myapp` / `myapp` / `myapp123` |
-| `MYSQL_DATA_DIR` / `MYSQL_LOG_DIR` | 数据 / 日志目录，留空回退命名卷 | `/data/runtime/docker/mysql/...` |
-| `MYSQL_CONF_DIR` | 配置目录（必填，先复制 conf/） | `/data/runtime/docker/mysql/conf` |
+| `MYSQL_HOME` | 服务根目录，compose 自动挂载 `data` / `logs` / `conf` | `/data/runtime/docker/mysql` |
 | `TZ` | 时区 | `Asia/Shanghai` |
 
 ## 5. docker-compose.yml
@@ -88,18 +85,16 @@ services:
     ports:
       - "${MYSQL_PORT}:3306"
     volumes:
-      - ${MYSQL_DATA_DIR:-mysql-data}:/var/lib/mysql
-      - ${MYSQL_CONF_DIR}/my.cnf:/etc/mysql/conf.d/my.cnf
-      - ${MYSQL_LOG_DIR:-mysql-log}:/var/log/mysql
+      - ${MYSQL_HOME:?set MYSQL_HOME}/data:/var/lib/mysql
+      # 挂目录而不是单个文件：文件不存在时 Docker 会把它建成目录，导致 mysqld 启动失败
+      - ${MYSQL_HOME:?set MYSQL_HOME}/conf:/etc/mysql/conf.d:ro
+      - ${MYSQL_HOME:?set MYSQL_HOME}/logs:/var/log/mysql
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-p${MYSQL_ROOT_PASSWORD}"]
       interval: 10s
       timeout: 5s
       retries: 10
 
-volumes:
-  mysql-data:
-  mysql-log:
 ```
 
 ## 6. 启动
@@ -109,8 +104,8 @@ cd Docker构建MySQL
 docker compose up -d
 docker compose ps
 docker compose logs -f mysql
-docker compose down        # 停止并移除容器（命名卷数据保留）
-docker compose down -v     # 连数据卷一起清空
+docker compose down        # 停止并移除容器（bind mount 数据保留）
+docker compose down -v     # 仅清理残留命名卷；bind mount 数据不受影响
 ```
 
 ## 7. 验证

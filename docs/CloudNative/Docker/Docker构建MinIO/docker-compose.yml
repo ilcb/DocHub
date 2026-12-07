@@ -5,8 +5,8 @@
 #   docker compose up -d
 #   docker compose ps
 #   docker compose logs -f minio
-#   docker compose down          # 停止并移除容器（命名卷数据保留）
-#   docker compose down -v       # 连数据卷一起清空
+#   docker compose down          # 停止并移除容器（bind mount 数据保留）
+#   docker compose down -v       # 仅清理残留命名卷；bind mount 数据不受影响
 # ============================================================
 
 services:
@@ -24,7 +24,7 @@ services:
       - "${MINIO_CONSOLE_PORT}:9001"
     command: server /data --console-address ":9001"
     volumes:
-      - ${MINIO_DATA_DIR:-minio-data}:/data
+      - ${MINIO_HOME:?set MINIO_HOME}/data:/data
     deploy:
       resources:
         limits:
@@ -35,6 +35,3 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
-
-volumes:
-  minio-data:

@@ -1,16 +1,17 @@
 global:
   resolve_timeout: 5m
-  smtp_smarthost: 'smtp.qq.com:465'
+  smtp_smarthost: 'smtp.qq.com:587'
   smtp_from: 'xx@qq.com'
   smtp_auth_username: 'xx@qq.com'
   # qq 邮箱授权码
   smtp_auth_password: 'xxxx'
-  smtp_require_tls: false
+  # 587 端口使用 STARTTLS；Go 的 SMTP 客户端不支持 465 隐式 SSL
+  smtp_require_tls: true
   smtp_hello: 'qq.com'
 
 templates:
-  # 指定预警内容模板
-  - '/alertmanager/template/*.tmpl'
+  # 指定预警内容模板（对应 compose 中挂载到 /etc/alertmanager/templates 的宿主机目录）
+  - '/etc/alertmanager/templates/*.tmpl'
 
 route:
   group_by: ['alertname']

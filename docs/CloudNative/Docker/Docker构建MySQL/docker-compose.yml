@@ -5,8 +5,8 @@
 #   docker compose up -d
 #   docker compose ps
 #   docker compose logs -f mysql
-#   docker compose down          # 停止并移除容器（命名卷数据保留）
-#   docker compose down -v       # 连数据卷一起清空
+#   docker compose down          # 停止并移除容器（bind mount 数据保留）
+#   docker compose down -v       # 仅清理残留命名卷；bind mount 数据不受影响
 # ============================================================
 
 services:
@@ -23,15 +23,12 @@ services:
     ports:
       - "${MYSQL_PORT}:3306"
     volumes:
-      - ${MYSQL_DATA_DIR:-mysql-data}:/var/lib/mysql
-      - ${MYSQL_CONF_DIR}/my.cnf:/etc/mysql/conf.d/my.cnf
-      - ${MYSQL_LOG_DIR:-mysql-log}:/var/log/mysql
+      - ${MYSQL_HOME:?set MYSQL_HOME}/data:/var/lib/mysql
+      # 挂目录而不是单个文件：文件不存在时 Docker 会把它建成目录，导致 mysqld 启动失败
+      - ${MYSQL_HOME:?set MYSQL_HOME}/conf:/etc/mysql/conf.d:ro
+      - ${MYSQL_HOME:?set MYSQL_HOME}/logs:/var/log/mysql
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-p${MYSQL_ROOT_PASSWORD}"]
       interval: 10s
       timeout: 5s
       retries: 10
-
-volumes:
-  mysql-data:
-  mysql-log:

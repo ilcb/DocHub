@@ -11,19 +11,19 @@ categories: ["Spring"]
 
 ## 基本概念
 ### Spring
-Spring 是一个轻量级的控制反转（IoC）和面向切面（AOP）的容器框架。
+`Spring` 是一个轻量级的控制反转（`IoC`）和面向切面（`AOP`）的容器框架。
 
 ### SpringMVC
-Spring MVC 属于 Spring Framework 的 MVC 组件。Spring MVC 分离了控制器、模型对象、视图等角色。
+`Spring MVC` 属于 `Spring Framework` 的 `MVC` 组件。`Spring MVC` 分离了控制器、模型对象、视图等角色。
 
 ### MyBatis
-MyBatis 是一个基于 Java 的持久层框架，包含 SQL Maps 和 Data Access Objects（DAO）两部分。MyBatis 大幅减少了手写 JDBC 代码、参数设置和结果集处理的工作量。MyBatis 使用简单的 XML 或注解用于配置和原始映射，将接口和 Java 的 POJOs（Plain Old Java Objects，普通的 Java 对象）映射成数据库中的记录。
+`MyBatis` 是一个基于 `Java` 的持久层框架，包含 `SQL Maps` 和 `Data Access Objects`（`DAO`）两部分。`MyBatis` 大幅减少了手写 `JDBC` 代码、参数设置和结果集处理的工作量。`MyBatis` 使用简单的 `XML` 或注解用于配置和原始映射，将接口和 `Java` 的 `POJOs`（Plain Old Java Objects，普通的 Java 对象）映射成数据库中的记录。
 
 ## SSM 整合
 ### 配置文件
-1. dbconfig.properties：数据源配置信息
-2. spring-mybatis.xml：Spring 整合 Mybatis 配置文件
-3. spring-mvc.xml：SpringMVC 配置
+1. `dbconfig.properties`：数据源配置信息
+2. `spring-mybatis.xml`：`Spring` 整合 `Mybatis` 配置文件
+3. `spring-mvc.xml`：`SpringMVC` 配置
 
 ### 工程目录
 ![structure](img/structure.png)
@@ -172,7 +172,7 @@ MyBatis 是一个基于 Java 的持久层框架，包含 SQL Maps 和 Data Acces
 ## Spring 整合 Mybatis
 ### 数据源配置
 
-新建 dbconfig.properties，内容如下：
+新建 `dbconfig.properties`，内容如下：
 
 ```properties
 driverClass=com.mysql.jdbc.Driver
@@ -187,7 +187,7 @@ maxWait=50000
 ```
 
 ### 整合 spring 和 mybatis
-新建 spring-mybatis.xml，用来完成自动扫描，自动注入，配置数据源。
+新建 `spring-mybatis.xml`，用来完成自动扫描，自动注入，配置数据源。
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -331,11 +331,11 @@ CREATE TABLE `user` (
 </generatorConfiguration>
 ```
 
-如果是 IntelliJ IDEA，在右侧工具栏中找到 maven，在 maven 中依次打开 Plugins->mybatis-generator，点击 mybatis-generator:generate 进行代码及配置生成：
+如果是 `IntelliJ IDEA`，在右侧工具栏中找到 `maven`，在 `maven` 中依次打开 `Plugins->mybatis-generator`，点击 `mybatis-generator:generate` 进行代码及配置生成：
 ![generate](img/generate.png)
 
-生成完成后在 target->generated-sources->mybatis-generator 目录下将生成的文件拷贝到项目对应包下：
-1.User.java
+生成完成后在 `target->generated-sources->mybatis-generator` 目录下将生成的文件拷贝到项目对应包下：
+1.`User.java`
 
 ```java
 package me.ilcb.domain;
@@ -380,7 +380,7 @@ public class User {
 }
 ```
 
-2.UserMapper.java
+2.`UserMapper.java`
 ```java
 package me.ilcb.dao;
 
@@ -401,7 +401,7 @@ public interface UserMapper {
 }
 ```
 
-3.UserMapper.xml
+3.`UserMapper.xml`
 ```xml
 <?xml version="1.0" encoding="UTF-8" ?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
@@ -482,7 +482,7 @@ public interface UserMapper {
 ```
 
 #### 新建 UserService 接口及实现类
-1.IUserService.java
+1.`IUserService.java`
 
 ```java
 package me.ilcb.service;
@@ -504,7 +504,7 @@ public interface IUserService {
 }
 ```
 
-2.UserService
+2.`UserService`
 
 ```java
 package me.ilcb.service.impl;
@@ -553,7 +553,7 @@ public class UserService implements IUserService {
 ```
 
 #### 新建测试类，测试整合是否成功
-1.UserTest.java
+1.`UserTest.java`
 
 ```java
 import me.ilcb.domain.User;
@@ -590,7 +590,7 @@ public class UserTest {
 
 2.运行测试用例，整合成功：
 ![success](img/success.png)
-**至此 Spring 和 Mybatis 整合成功**
+**至此 `Spring` 和 `Mybatis` 整合成功**
 
 ## 整合 SpringMVC
 ### 配置 spring-mvc.xml
@@ -717,4 +717,4 @@ public class UserController {
 
 ### 部署并访问项目
 ![success1](img/success1.png)
-**至此，Spring、SpringMVC、Mybatis 整合全部完成**
+**至此，`Spring`、`SpringMVC`、`Mybatis` 整合全部完成**

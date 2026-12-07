@@ -9,7 +9,7 @@ date: 2017-08-01
 categories: ["Redis"]
 ---
 ## 1. 简介
-Redis 有序集合（Sorted Set）是字符串元素的集合，每个元素都关联一个分数（score）。元素按分数排序，分数可以重复，但元素必须唯一。有序集合提供了快速的范围查询和排名功能。
+`Redis` 有序集合（Sorted Set）是字符串元素的集合，每个元素都关联一个分数（score）。元素按分数排序，分数可以重复，但元素必须唯一。有序集合提供了快速的范围查询和排名功能。
 
 ## 2. 基本命令
 
@@ -331,12 +331,12 @@ ZREVRANGE products:by_price 0 0 WITHSCORES     # 最高价
 
 ## 8. 性能优化建议
 
-- **合理使用索引**: 有序集合内部使用跳跃表和哈希表，查询效率高
-- **避免大集合**: 单个有序集合元素数量不宜过多（建议小于 100 万）
-- **使用 ZSCAN**: 遍历大有序集合时使用 ZSCAN 而不是 ZRANGE
-- **批量操作**: 使用 ZADD 的多元素版本减少网络往返
-- **分数设计**: 合理设计分数计算规则，避免频繁更新
-- **定期清理**: 使用 ZREMRANGEBYRANK 或 ZREMRANGEBYSCORE 清理过期数据
+- **合理使用索引**：有序集合内部使用跳跃表和哈希表，查询效率高
+- **避免大集合**：单个有序集合元素数量不宜过多（建议小于 100 万）
+- **使用 `ZSCAN`**：遍历大有序集合时使用 `ZSCAN` 而不是 `ZRANGE`
+- **批量操作**：使用 `ZADD` 的多元素版本减少网络往返
+- **分数设计**：合理设计分数计算规则，避免频繁更新
+- **定期清理**：使用 `ZREMRANGEBYRANK` 或 `ZREMRANGEBYSCORE` 清理过期数据
 
 
 
@@ -344,7 +344,7 @@ ZREVRANGE products:by_price 0 0 WITHSCORES     # 最高价
 
 ### 9.1 数据类型选择建议
 
-- **Sorted Set vs List**: Sorted Set 按分数排序且元素唯一，List 按插入顺序且允许重复
-- **Sorted Set vs Set**: Sorted Set 有序且支持范围查询，Set 无序但集合运算更丰富
-- **Sorted Set vs Hash**: Sorted Set 存储分数-元素对，Hash 存储字段-值对
-- **使用 Sorted Set 的场景**: 排行榜、延时队列、时间序列、价格区间查询、热门内容
+- **Sorted Set vs List**：`Sorted Set` 按分数排序且元素唯一，`List` 按插入顺序且允许重复
+- **Sorted Set vs Set**：`Sorted Set` 有序且支持范围查询，`Set` 无序但集合运算更丰富
+- **Sorted Set vs Hash**：`Sorted Set` 存储分数-元素对，`Hash` 存储字段-值对
+- **使用 Sorted Set 的场景**：排行榜、延时队列、时间序列、价格区间查询、热门内容

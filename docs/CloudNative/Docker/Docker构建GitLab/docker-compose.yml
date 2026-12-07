@@ -5,8 +5,8 @@
 #   docker compose up -d
 #   docker compose ps
 #   docker compose logs -f gitlab
-#   docker compose down          # 停止并移除容器（命名卷数据保留）
-#   docker compose down -v       # 连数据卷一起清空
+#   docker compose down          # 停止并移除容器（bind mount 数据保留）
+#   docker compose down -v       # 仅清理残留命名卷；bind mount 数据不受影响
 #
 # 说明：
 #   - Web 访问地址由 .env 中 GITLAB_EXTERNAL_URL 决定（http/https 均可）。
@@ -34,9 +34,9 @@ services:
       - "${GITLAB_HTTPS_PORT}:443"
       - "${GITLAB_SSH_PORT}:22"
     volumes:
-      - ${GITLAB_CONFIG_DIR:-gitlab-config}:/etc/gitlab
-      - ${GITLAB_LOGS_DIR:-gitlab-logs}:/var/log/gitlab
-      - ${GITLAB_DATA_DIR:-gitlab-data}:/var/opt/gitlab
+      - ${GITLAB_HOME:?set GITLAB_HOME}/config:/etc/gitlab
+      - ${GITLAB_HOME:?set GITLAB_HOME}/logs:/var/log/gitlab
+      - ${GITLAB_HOME:?set GITLAB_HOME}/data:/var/opt/gitlab
     shm_size: '256m'
     # 增加资源限制，防止GitLab耗尽宿主机资源
     deploy:
@@ -44,8 +44,3 @@ services:
         limits:
           cpus: '2'
           memory: 4G
-
-volumes:
-  gitlab-config:
-  gitlab-logs:
-  gitlab-data:

@@ -134,31 +134,72 @@ const sidebars: SidebarsConfig = {
         'Wiki/UML/状态图/状态图',
     ],
     dockerSidebar: [
-        "CloudNative/Docker/安装Docker/安装Docker",
-        "CloudNative/Docker/安装DockerCompose/安装DockerCompose",
-        "CloudNative/Docker/GitLab迁移/GitLab迁移",
-        "CloudNative/Docker/GitLab升级/GitLab升级",
+        {
+            type: 'category',
+            label: '安装部署',
+            collapsed: false,
+            items: [
+                "CloudNative/Docker/安装Docker/安装Docker",
+                "CloudNative/Docker/安装DockerCompose/安装DockerCompose",
+                "CloudNative/Docker/Docker数据目录迁移/Docker数据目录迁移",
+            ],
+        },
         {
             type: 'category',
             label: 'Docker构建',
             collapsed: true,
             items: [
-                "CloudNative/Docker/Docker构建MinIO/Docker构建MinIO",
-                "CloudNative/Docker/Docker构建Redis/Docker构建Redis",
-                "CloudNative/Docker/Docker构建Kafka/Docker构建Kafka",
-                "CloudNative/Docker/Docker构建Nginx/Docker构建Nginx",
-                "CloudNative/Docker/Docker构建Nacos/Docker构建Nacos",
-                "CloudNative/Docker/Docker构建MongoDB/Docker构建MongoDB",
-                "CloudNative/Docker/Docker构建RabbitMQ/Docker构建RabbitMQ",
-                "CloudNative/Docker/Docker构建RocketMQ/Docker构建RocketMQ",
-                "CloudNative/Docker/Docker构建ZooKeeper/Docker构建ZooKeeper",
+                // 总览
+                "CloudNative/Docker/Docker构建测试环境中间件/Docker构建测试环境中间件",
+                // 数据库
                 "CloudNative/Docker/Docker构建MySQL/Docker构建MySQL",
                 "CloudNative/Docker/Docker构建PostgreSQL/Docker构建PostgreSQL",
+                "CloudNative/Docker/Docker构建MongoDB/Docker构建MongoDB",
+                "CloudNative/Docker/Docker构建Redis/Docker构建Redis",
+                "CloudNative/Docker/Docker搭建Redis集群/Docker搭建Redis集群",
+                // 消息队列
+                "CloudNative/Docker/Docker构建Kafka/Docker构建Kafka",
+                "CloudNative/Docker/Docker构建RabbitMQ/Docker构建RabbitMQ",
+                "CloudNative/Docker/Docker构建RocketMQ/Docker构建RocketMQ",
+                // 中间件
+                "CloudNative/Docker/Docker构建ZooKeeper/Docker构建ZooKeeper",
+                "CloudNative/Docker/Docker构建Nacos/Docker构建Nacos",
+                "CloudNative/Docker/Docker构建Nginx/Docker构建Nginx",
+                // 存储 / 监控日志 / CI-CD / 办公
+                "CloudNative/Docker/Docker构建MinIO/Docker构建MinIO",
                 "CloudNative/Docker/Docker构建Prometheus/Docker构建Prometheus",
                 "CloudNative/Docker/Docker构建ELK/Docker构建ELK",
-                "CloudNative/Docker/Docker构建OnlyOffice/Docker构建OnlyOffice集群",
                 "CloudNative/Docker/Docker构建Jenkins/Docker构建Jenkins",
                 "CloudNative/Docker/Docker构建GitLab/Docker构建GitLab",
+                "CloudNative/Docker/Docker构建OnlyOffice/Docker构建OnlyOffice集群",
+            ],
+        },
+    ],
+    opsSidebar: [
+        {
+            type: 'category',
+            label: '备份恢复',
+            collapsed: false,
+            items: [
+                "Ops/备份恢复/MySQL备份恢复",
+                "Ops/备份恢复/MinIO备份恢复",
+            ],
+        },
+        {
+            type: 'category',
+            label: 'GitLab 运维',
+            collapsed: false,
+            items: [
+                "Ops/GitLab迁移/GitLab迁移",
+                "Ops/GitLab升级/GitLab升级",
+            ],
+        },
+        {
+            type: 'category',
+            label: '故障排查',
+            collapsed: false,
+            items: [
+                "Ops/Docker路由劫持排查与解决方案/Docker路由劫持排查与解决方案",
             ],
         },
     ],
@@ -172,6 +213,7 @@ const sidebars: SidebarsConfig = {
             label: 'K8s',
             collapsed: false,
             items: [
+                "CloudNative/Orchestration/K8s/K8s系列教程目录/K8s系列教程目录",
                 "CloudNative/Orchestration/K8s/安装K8s/安装K8s",
             ],
         },

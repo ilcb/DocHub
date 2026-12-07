@@ -10,15 +10,15 @@ categories: ["Docker"]
 ---
 ## Docker 构建 PostgreSQL（docker-compose 部署版本）
 
-PostgreSQL 是开源的关系型数据库。本文按 docker-compose 方式部署 PostgreSQL 单节点，镜像、端口、账号、目录、容器名等全部集中在 `.env` 中管理。
+`PostgreSQL` 是开源的关系型数据库。本文按 `docker-compose` 方式部署 `PostgreSQL` 单节点，镜像、端口、账号、目录、容器名等全部集中在 `.env` 中管理。
 
 ## 1. 宿主目录
 
 | 宿主目录 | 用途 | 容器内用户 |
 |---------|------|-----------|
-| `/data/runtime/docker/postgres/data` | 数据库数据文件 | uid 999 |
+| `/data/runtime/docker/postgres/data`（`POSTGRES_HOME/data`） | 数据库数据文件 | uid 999 |
 
-> 若将 `.env` 中 `POSTGRES_DATA_DIR` 留空，则回退使用 Docker 命名卷 `postgres-data`，无需创建宿主目录。
+> `.env` 只需配置 `POSTGRES_HOME`，compose 自动派生并挂载其下的 `data`。`POSTGRES_HOME` 为必填（compose 使用 `:?` 校验），避免变量为空时拼出 `/data` 这类危险路径。
 
 ## 2. 创建宿主目录并设置权限
 
@@ -41,8 +41,8 @@ POSTGRES_USER=postgres
 POSTGRES_PASSWORD=123456
 POSTGRES_DB=postgres
 POSTGRES_PORT=5432
-# 宿主机数据目录（统一约定 /data/runtime/docker/<服务>）；留空则回退到命名卷 postgres-data
-POSTGRES_DATA_DIR=/data/runtime/docker/postgres/data
+# 宿主机服务根目录（compose 自动派生 data 子目录）
+POSTGRES_HOME=/data/runtime/docker/postgres
 TZ=Asia/Shanghai
 ```
 
@@ -54,7 +54,7 @@ TZ=Asia/Shanghai
 | `POSTGRES_CONTAINER_NAME` | 容器名 | `postgres` |
 | `POSTGRES_PORT` | 宿主机端口 | `5432` |
 | `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | 账号 / 密码 / 默认库 | `postgres` / `123456` / `postgres` |
-| `POSTGRES_DATA_DIR` | 数据目录，留空回退命名卷 | `/data/runtime/docker/postgres/data` |
+| `POSTGRES_HOME` | 服务根目录，compose 自动挂载 `data` | `/data/runtime/docker/postgres` |
 | `TZ` | 时区 | `Asia/Shanghai` |
 
 ## 5. docker-compose.yml
@@ -75,15 +75,13 @@ services:
     ports:
       - "${POSTGRES_PORT}:5432"
     volumes:
-      - ${POSTGRES_DATA_DIR:-postgres-data}:/var/lib/postgresql/data
+      - ${POSTGRES_HOME:?set POSTGRES_HOME}/data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 10s
       timeout: 5s
       retries: 10
 
-volumes:
-  postgres-data:
 ```
 
 ## 6. 启动
@@ -93,8 +91,8 @@ cd Docker构建PostgreSQL
 docker compose up -d
 docker compose ps
 docker compose logs -f postgres
-docker compose down        # 停止并移除容器（命名卷数据保留）
-docker compose down -v     # 连数据卷一起清空
+docker compose down        # 停止并移除容器（bind mount 数据保留）
+docker compose down -v     # 仅清理残留命名卷；bind mount 数据不受影响
 ```
 
 ## 7. 验证

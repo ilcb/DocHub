@@ -9,18 +9,18 @@ date: 2017-08-01
 categories: ["Redis"]
 ---
 
-Redis GEO 主要用于存储地理位置信息，并对存储的信息进行操作，该功能在 Redis 3.2 版本新增
+`Redis GEO` 主要用于存储地理位置信息，并对存储的信息进行操作，该功能在 `Redis` 3.2 版本新增。
 
 ## 1. 基本命令
 
 | 命令              | 功能             | 示例                                     |
 | :---------------- | :--------------- | :--------------------------------------- |
-| GEOADD            | 添加地理位置     | GEOADD key lng lat member                |
-| GEODIST           | 计算距离         | GEODIST key member1 member2 [unit]       |
-| GEORADIUS         | 范围查询         | GEORADIUS key lng lat radius unit        |
-| GEORADIUSBYMEMBER | 以成员为中心查询 | GEORADIUSBYMEMBER key member radius unit |
-| GEOPOS            | 获取坐标         | GEOPOS key member [member ...]           |
-| GEOHASH           | 获取哈希值       | GEOHASH key member [member ...]          |
+| `GEOADD`            | 添加地理位置     | `GEOADD key lng lat member`                |
+| `GEODIST`           | 计算距离         | `GEODIST key member1 member2 [unit]`       |
+| `GEORADIUS`         | 范围查询         | `GEORADIUS key lng lat radius unit`        |
+| `GEORADIUSBYMEMBER` | 以成员为中心查询 | `GEORADIUSBYMEMBER key member radius unit` |
+| `GEOPOS`            | 获取坐标         | `GEOPOS key member [member ...]`           |
+| `GEOHASH`           | 获取哈希值       | `GEOHASH key member [member ...]`          |
 
 ### 1.1 添加地理位置
 
@@ -109,7 +109,7 @@ DEL cities
 
 ## 2. 实际应用场景
 
-Redis GEO 在实际项目中的应用：
+`Redis GEO` 在实际项目中的应用：
 
 ### 常见应用场景
 

@@ -5,8 +5,8 @@
 #   docker compose up -d
 #   docker compose ps
 #   docker compose logs -f mongodb
-#   docker compose down          # 停止并移除容器（命名卷数据保留）
-#   docker compose down -v       # 连数据卷一起清空
+#   docker compose down          # 停止并移除容器（bind mount 数据保留）
+#   docker compose down -v       # 仅清理残留命名卷；bind mount 数据不受影响
 # ============================================================
 
 services:
@@ -25,14 +25,10 @@ services:
       - "--auth"
       - "--bind_ip_all"
     volumes:
-      - ${MONGO_DATA_DIR:-mongo-data}:/data/db
-      - ${MONGO_CONFIG_DIR:-mongo-config}:/data/configdb
+      # 单节点只需数据目录；/data/configdb 仅副本集 config server 使用
+      - ${MONGO_HOME:?set MONGO_HOME}/data:/data/db
     healthcheck:
       test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
       interval: 10s
       timeout: 5s
       retries: 10
-
-volumes:
-  mongo-data:
-  mongo-config:
